@@ -1821,6 +1821,11 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         <div class="panel">
           <h3 id="accessPanelTitle">Game Manager</h3>
           <p id="accessPanelDescription">Add a game by entering its name and playable link, then choose a cover image.</p>
+          <div id="gameAddPauseNotice" class="panel" role="status" style="margin:12px 0;border:1px solid rgba(245,158,11,.55);background:rgba(245,158,11,.08)">
+            <strong>Game submissions are temporarily paused.</strong>
+            <p style="margin:6px 0 0">Adding new games is unavailable for 2 days. Existing games and other owner tools remain available.</p>
+            <p id="gameAddPauseCountdown" style="margin:6px 0 0"></p>
+          </div>
           <form id="addGameForm">
             <label class="field-label" for="newGameTitle">Game name</label>
             <input id="newGameTitle" type="text" maxlength="70" placeholder="e.g. My new game" required>
@@ -3484,8 +3489,32 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       openAccessPanel("admin");
     }
 
+    const GAME_ADD_PAUSE_UNTIL = Date.parse("2026-12-01T09:30:00.000Z");
+    function updateGameAddPauseUI() {
+      const paused = Date.now() < GAME_ADD_PAUSE_UNTIL;
+      const notice = document.getElementById("gameAddPauseNotice");
+      const form = document.getElementById("addGameForm");
+      const countdown = document.getElementById("gameAddPauseCountdown");
+      if (!notice || !form) return;
+      notice.classList.toggle("hidden", !paused);
+      [...form.querySelectorAll("input, button")].forEach(control => { control.disabled = paused; });
+      if (paused && countdown) {
+        const remaining = Math.max(0, GAME_ADD_PAUSE_UNTIL - Date.now());
+        const days = Math.floor(remaining / 86400000);
+        const hours = Math.floor((remaining % 86400000) / 3600000);
+        const minutes = Math.floor((remaining % 3600000) / 60000);
+        countdown.textContent = "Time remaining: " + days + "d " + hours + "h " + minutes + "m.";
+      }
+    }
+    updateGameAddPauseUI();
+    window.setInterval(updateGameAddPauseUI, 60000);
+
     document.getElementById("addGameForm").addEventListener("submit", async event => {
       event.preventDefault();
+      if (Date.now() < GAME_ADD_PAUSE_UNTIL) {
+        document.getElementById("adminGameStatus").textContent = "Adding new games is paused for 2 days. Please try again after the pause ends.";
+        return;
+      }
       const title = document.getElementById("newGameTitle").value.trim();
       const url = safeGameUrl(document.getElementById("newGameUrl").value);
       let creator = document.getElementById("newGameCreator").value.trim();
