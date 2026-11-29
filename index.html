@@ -3570,32 +3570,51 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
 
     (function startSiteStats() {
       const statsUrl = "https://space-gules-three.vercel.app/api/stats";
+      const COUNTED_KEY = "spacearcades_view_counted";
+      const PENDING_VIEW_KEY = "spacearcades_pending_view_id";
+      const makeId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() :
+        ("v-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+
       let visitorId = localStorage.getItem("spacearcades_visitor_id");
       if (!visitorId) {
-        visitorId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() :
-          ("v-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+        visitorId = makeId();
         localStorage.setItem("spacearcades_visitor_id", visitorId);
       }
-      const firstView = !sessionStorage.getItem("spacearcades_view_counted");
-      if (firstView) sessionStorage.setItem("spacearcades_view_counted", "1");
-      async function updateStats(countView) {
-        try {
-          const response = await fetch(statsUrl, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ visitorId, countView })
-          });
-          if (!response.ok) throw new Error("Stats unavailable");
-          const stats = await response.json();
-          document.getElementById("onlineCount").textContent = Number(stats.online || 0).toLocaleString();
-          document.getElementById("totalViews").textContent = Number(stats.totalViews ?? 314).toLocaleString();
-        } catch (error) { console.warn("SpaceArcades stats unavailable:", error); }
+      let viewId = sessionStorage.getItem(PENDING_VIEW_KEY);
+      if (!viewId) {
+        viewId = makeId();
+        sessionStorage.setItem(PENDING_VIEW_KEY, viewId);
       }
 
-      updateStats(firstView);
-      // Keep database traffic low on the free Neon allowance.
-      window.setInterval(() => updateStats(false), 300000);
+      async function updateStats() {
+        const countView = !sessionStorage.getItem(COUNTED_KEY);
+        try {
+          const response = await fetch(statsUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ visitorId, countView, ...(countView ? { viewId } : {}) })
+          });
+          if (!response.ok) throw new Error("Stats unavailable (" + response.status + ")");
+          const stats = await response.json();
+          const online = document.getElementById("onlineCount");
+          const views = document.getElementById("totalViews");
+          if (online) online.textContent = Number(stats.online || 0).toLocaleString();
+          if (views) views.textContent = Number(stats.totalViews ?? 314).toLocaleString();
+          // Only mark this session counted after the server confirms success.
+          if (countView) {
+            sessionStorage.setItem(COUNTED_KEY, "1");
+            sessionStorage.removeItem(PENDING_VIEW_KEY);
+          }
+        } catch (error) {
+          console.warn("SpaceArcades stats unavailable:", error);
+        }
+      }
+
+      updateStats();
+      // Heartbeat every minute; server keeps visitors online for three minutes.
+      window.setInterval(updateStats, 60000);
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) updateStats(false);
+        if (!document.hidden) updateStats();
       });
     })();
 
