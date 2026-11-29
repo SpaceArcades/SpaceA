@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 
 const EMPTY = { customGames: [], deletedGameIds: [], deletedGameTimes: {}, removedCustomGames: {}, thumbnails: {}, gameLinks: {}, gameTitles: {} };
 const RESTORE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+const GAME_ADD_PAUSE_UNTIL = Date.parse("2026-12-01T09:30:00.000Z");
 
 function expireRestoreEntries(state) {
   const times = state.deletedGameTimes && typeof state.deletedGameTimes === "object" ? state.deletedGameTimes : {};
@@ -91,6 +92,15 @@ export default async function handler(req, res) {
     if (authError) return res.status(403).json({ error: authError });
     if (!state || !Array.isArray(state.customGames) || !Array.isArray(state.deletedGameIds)) {
       return res.status(400).json({ error: "Invalid game data" });
+    }
+
+    if (Date.now() < GAME_ADD_PAUSE_UNTIL) {
+      const currentForPause = await readState();
+      const existingIds = new Set((currentForPause.state.customGames || []).map(game => game && game.id));
+      const isAddingGame = state.customGames.some(game => game && typeof game.id === "string" && !existingIds.has(game.id));
+      if (isAddingGame) {
+        return res.status(423).json({ error: "Adding new games is temporarily paused for 2 days. Existing games and other owner tools are still available." });
+      }
     }
 
     if (role === "admin") {
