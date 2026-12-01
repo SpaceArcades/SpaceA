@@ -1829,6 +1829,9 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           <form id="addGameForm">
             <label class="field-label" for="newGameTitle">Game name</label>
             <input id="newGameTitle" type="text" maxlength="70" placeholder="e.g. My New Game" required>
+            <label class="field-label" for="newGameThumbnail">Thumbnail image URL</label>
+            <input id="newGameThumbnail" type="text" inputmode="url" placeholder="https://example.com/thumbnail.jpg" required>
+            <p class="sub" style="margin-top:6px">A working thumbnail image is required before a game can be published.</p>
             <p class="sub" style="margin-top:6px">Every word must start with a capital letter. Example: “This Will Work”.</p>
             <label class="field-label" for="newGameUrl">Game link</label>
             <input id="newGameUrl" type="text" inputmode="url" placeholder="https://example.com/game" required>
@@ -2699,7 +2702,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
 
     const DELETED_GAMES_KEY = "spaceArcadesDeletedGamesV1";
     const DELETED_GAME_TIMES_KEY = "spaceArcadesDeletedGameTimesV1";
-    const RESTORE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+    const RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000;
     const deletedGameIds = new Set(JSON.parse(localStorage.getItem(DELETED_GAMES_KEY) || "[]"));
     let deletedGameTimes = {};
     try { deletedGameTimes = JSON.parse(localStorage.getItem(DELETED_GAME_TIMES_KEY) || "{}") || {}; } catch { deletedGameTimes = {}; }
@@ -2715,6 +2718,11 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             delete removedCustomGames[key];
             changed = true;
           }
+          // Keep the deleted-ID tombstone so built-in games stay hidden, but
+          // permanently discard the removed game's recoverable data after 24 hours.
+          if (savedGameThumbnails[key]) { delete savedGameThumbnails[key]; changed = true; }
+          if (sharedGameLinks[key]) { delete sharedGameLinks[key]; changed = true; }
+          if (gameTitleOverrides[key]) { delete gameTitleOverrides[key]; changed = true; }
         }
       }
       for (const key of Object.keys(deletedGameTimes)) {
@@ -2817,10 +2825,10 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         (Array.isArray(state.deletedGameIds) ? state.deletedGameIds : []).forEach(id => deletedGameIds.add(id));
         removedCustomGames = state.removedCustomGames && typeof state.removedCustomGames === "object" ? state.removedCustomGames : {};
         deletedGameTimes = state.deletedGameTimes && typeof state.deletedGameTimes === "object" ? state.deletedGameTimes : {};
-        cleanupExpiredRestoreEntries();
         savedGameThumbnails = state.thumbnails && typeof state.thumbnails === "object" ? state.thumbnails : {};
         sharedGameLinks = state.gameLinks && typeof state.gameLinks === "object" ? state.gameLinks : {};
         gameTitleOverrides = state.gameTitles && typeof state.gameTitles === "object" ? state.gameTitles : {};
+        cleanupExpiredRestoreEntries();
         localStorage.setItem(CUSTOM_GAMES_KEY, JSON.stringify(customGames));
         localStorage.setItem(DELETED_GAMES_KEY, JSON.stringify([...deletedGameIds]));
         localStorage.setItem(DELETED_GAME_TIMES_KEY, JSON.stringify(deletedGameTimes));
@@ -3528,6 +3536,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       }
       const title = document.getElementById("newGameTitle").value.trim();
       const url = safeGameUrl(document.getElementById("newGameUrl").value);
+      const thumbnail = safeGameUrl(document.getElementById("newGameThumbnail").value);
       let creator = document.getElementById("newGameCreator").value.trim();
       // Admins always use one consistent creator name so ownership matching works.
       if (accessMode === "admin") {
@@ -3536,8 +3545,8 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         else if (creator) localStorage.setItem("spaceArcadesAdminCreatorV1", creator);
       }
       const status = document.getElementById("adminGameStatus");
-      if (!title || !url || !creator) {
-        status.textContent = "Enter a game name, creator name, and a valid http/https link.";
+      if (!title || !url || !creator || !thumbnail) {
+        status.textContent = "Enter a game name, game link, creator name, and thumbnail image URL.";
         return;
       }
       if (!hasCapitalizedWords(title)) {
@@ -3546,9 +3555,21 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         return;
       }
 
+      status.textContent = "Checking thumbnail image…";
+      const thumbnailWorks = await new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => resolve(image.naturalWidth > 0 && image.naturalHeight > 0);
+        image.onerror = () => resolve(false);
+        image.src = thumbnail;
+      });
+      if (!thumbnailWorks) {
+        status.textContent = "That thumbnail URL does not load an image. Please enter a direct image link.";
+        document.getElementById("newGameThumbnail").focus();
+        return;
+      }
+
       const id = "custom-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
-      // No thumbnail uploader or auto-generated thumbnail: add one later from the thumbnail panel.
-      customGames.push({ id, title, url, creator, image: "" });
+      customGames.push({ id, title, url, creator, image: thumbnail });
       if (!saveCustomGames()) {
         customGames.pop();
         status.textContent = "Could not save this game in this browser.";
