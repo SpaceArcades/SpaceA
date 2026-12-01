@@ -10,8 +10,7 @@ const EMPTY_STATE = {
 const RESTORE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const ALLOWED_ORIGINS = new Set([
   "https://spacearcades.github.io",
-  "https://spacea.pages.dev",
-  "https://cef0b0f3.spacea.pages.dev"
+  "https://spacea.pages.dev"
 ]);
 
 function corsHeaders(origin) {
@@ -20,7 +19,8 @@ function corsHeaders(origin) {
     "Access-Control-Allow-Headers": "Content-Type",
     "Cache-Control": "no-store"
   };
-  if (ALLOWED_ORIGINS.has(origin)) {
+  const isProjectPreview = /^https:\/\/[a-z0-9-]+\.spacea\.pages\.dev$/.test(origin || "");
+  if (ALLOWED_ORIGINS.has(origin) || isProjectPreview) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers.Vary = "Origin";
   }
