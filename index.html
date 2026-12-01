@@ -1258,6 +1258,11 @@
     .game-dialog-label { display:block; margin:14px 0 6px; color:var(--muted); font-size:.76rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
     .game-dialog input { display:block; width:100%; min-width:0; padding:12px 13px; border:1px solid var(--panel-border); border-radius:10px; background:var(--panel-hover); color:var(--text); font:inherit; }
     .game-dialog input:focus { outline:2px solid var(--accent); outline-offset:2px; }
+    .game-thumb-drop { display:grid; gap:7px; justify-items:center; padding:16px; border:1.5px dashed var(--accent); border-radius:12px; background:var(--panel-hover); color:var(--text); text-align:center; cursor:pointer; }
+    .game-thumb-drop.dragover { background:var(--accent-glow); border-style:solid; }
+    .game-thumb-drop small { color:var(--muted); font-size:.72rem; }
+    .game-thumb-drop img { max-width:100%; width:auto; max-height:130px; object-fit:contain; border-radius:8px; }
+    .game-dialog-browse { border:0; padding:0; color:var(--accent); background:transparent; font:inherit; font-weight:800; text-decoration:underline; cursor:pointer; }
     .game-dialog-status { min-height:1.3em; margin-top:10px; color:#ff8585; font-size:.82rem; }
     .game-dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:18px; }
     .game-dialog-cancel { padding:9px 15px; border:1px solid var(--panel-border); border-radius:9px; color:var(--text); background:var(--panel-hover); cursor:pointer; }
@@ -1930,7 +1935,9 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       <label class="game-dialog-label" for="gameDialogUrl">Game link</label>
       <input id="gameDialogUrl" type="url" required>
       <label class="game-dialog-label" for="gameDialogImage">Thumbnail image URL</label>
-      <input id="gameDialogImage" type="url" placeholder="Leave blank to keep the current thumbnail">
+      <input id="gameDialogImage" type="url" placeholder="Paste an image URL or drop an image below">
+      <label class="game-dialog-label" for="gameDialogFile">Or upload a thumbnail</label>
+      <div id="gameDialogDrop" class="game-thumb-drop" tabindex="0"><input id="gameDialogFile" type="file" accept="image/*" hidden><span>Drop image here or <button type="button" id="gameDialogBrowse" class="game-dialog-browse">browse files</button></span><small>PNG, JPG, WEBP · image is resized automatically</small><img id="gameDialogPreview" alt="Thumbnail preview" hidden></div>
       <p id="gameDialogStatus" class="game-dialog-status" role="status"></p>
       <div class="game-dialog-actions"><button type="button" class="game-dialog-cancel" id="gameDialogCancel">Cancel</button><button type="submit" class="primary-btn" id="gameDialogSave">Save changes</button></div>
     </form>
@@ -3020,10 +3027,17 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       const name = document.getElementById("gameDialogName");
       const url = document.getElementById("gameDialogUrl");
       const image = document.getElementById("gameDialogImage");
+      const file = document.getElementById("gameDialogFile");
+      const drop = document.getElementById("gameDialogDrop");
+      const preview = document.getElementById("gameDialogPreview");
       const status = document.getElementById("gameDialogStatus");
+      let uploadedImage = "";
       name.value = game.title || "";
       url.value = game.url || "";
-      image.value = game.image || savedGameThumbnails[game.key] || "";
+      image.value = game.image && !String(game.image).startsWith("data:") ? game.image : (savedGameThumbnails[game.key] && !String(savedGameThumbnails[game.key]).startsWith("data:") ? savedGameThumbnails[game.key] : "");
+      const existingImage = game.image || savedGameThumbnails[game.key] || "";
+      preview.hidden = !existingImage;
+      if (existingImage) preview.src = existingImage;
       status.textContent = "";
       overlay.classList.add("open");
       overlay.setAttribute("aria-hidden", "false");
@@ -3034,26 +3048,89 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           overlay.setAttribute("aria-hidden", "true");
           form.removeEventListener("submit", submit);
           document.getElementById("gameDialogCancel").removeEventListener("click", cancel);
+          document.getElementById("gameDialogBrowse").removeEventListener("click", browse);
           overlay.removeEventListener("click", outside);
+          drop.removeEventListener("dragover", dragover);
+          drop.removeEventListener("dragleave", dragleave);
+          drop.removeEventListener("drop", dropped);
+          drop.removeEventListener("click", openPicker);
+          file.removeEventListener("change", fileChanged);
           resolve(value);
         };
         const cancel = () => finish(null);
         const outside = event => { if (event.target === overlay) cancel(); };
+        const browse = () => file.click();
+        const openPicker = event => { if (event.target.id !== "gameDialogBrowse") file.click(); };
+        const dragover = event => { event.preventDefault(); drop.classList.add("dragover"); };
+        const dragleave = event => { event.preventDefault(); drop.classList.remove("dragover"); };
+        const acceptFile = async selected => {
+          if (!selected || !selected.type.startsWith("image/")) { status.textContent = "Choose a valid image file."; return; }
+          if (selected.size > 12 * 1024 * 1024) { status.textContent = "Image must be 12 MB or smaller."; return; }
+          status.textContent = "Preparing thumbnail…";
+          try {
+            uploadedImage = await compressGameThumbnail(selected);
+            preview.src = uploadedImage;
+            preview.hidden = false;
+            image.value = "";
+            status.textContent = "Thumbnail ready.";
+          } catch (error) { status.textContent = error.message || "Could not read that image."; }
+        };
+        const dropped = event => { event.preventDefault(); drop.classList.remove("dragover"); acceptFile(event.dataTransfer.files && event.dataTransfer.files[0]); };
+        const fileChanged = () => acceptFile(file.files && file.files[0]);
         const submit = event => {
           event.preventDefault();
           const title = name.value.trim();
           const safeUrl = safeGameUrl(url.value);
-          const imageValue = image.value.trim();
+          const imageValue = uploadedImage || image.value.trim();
           if (!title) { status.textContent = "Enter a game name."; name.focus(); return; }
           if (!hasCapitalizedWords(title)) { status.textContent = "Capitalize the first letter of every word, e.g. This Will Work."; name.focus(); return; }
           if (!safeUrl) { status.textContent = "Enter a valid http:// or https:// game link."; url.focus(); return; }
-          if (imageValue && !safeGameUrl(imageValue)) { status.textContent = "Enter a valid thumbnail URL or leave it blank."; image.focus(); return; }
+          if (imageValue && !String(imageValue).startsWith("data:") && !safeGameUrl(imageValue)) { status.textContent = "Enter a valid thumbnail URL or upload an image."; image.focus(); return; }
           finish({ title, url: safeUrl, image: imageValue });
         };
         form.addEventListener("submit", submit);
         document.getElementById("gameDialogCancel").addEventListener("click", cancel);
+        document.getElementById("gameDialogBrowse").addEventListener("click", browse);
         overlay.addEventListener("click", outside);
+        drop.addEventListener("dragover", dragover);
+        drop.addEventListener("dragleave", dragleave);
+        drop.addEventListener("drop", dropped);
+        drop.addEventListener("click", openPicker);
+        file.addEventListener("change", fileChanged);
       });
+    }
+
+    async function removeGameFromSharedState(gameId) {
+      if (!sharedDataReady) throw new Error("Shared game data is still loading. Refresh and try again.");
+      const role = accessMode;
+      if (!role) throw new Error("Your management session expired. Enter your access code again.");
+      let code = sessionStorage.getItem(SHARED_CODE_KEY) || "";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!code) {
+          code = (prompt("Enter your management access code to remove this game:") || "").trim();
+          if (!code) throw new Error("Removal cancelled because no access code was entered.");
+          sessionStorage.setItem(SHARED_CODE_KEY, code);
+        }
+        let response;
+        try {
+          response = await fetch(SHARED_API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "remove", role, code, gameId, adminCreator: role === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "" })
+          });
+        } catch { throw new Error("Could not reach the shared game database. Check your connection and retry."); }
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && result.ok && result.removedId === gameId) return true;
+        const authRejected = response.status === 401 || response.status === 403 && /access code|does not match/i.test(String(result.error || ""));
+        if (authRejected && attempt === 0) {
+          sessionStorage.removeItem(SHARED_CODE_KEY);
+          code = "";
+          alert("Your saved access code was rejected. Enter it again to retry the removal.");
+          continue;
+        }
+        throw new Error(result.error || ("Removal failed (HTTP " + response.status + ")."));
+      }
+      throw new Error("Removal failed. Please enter your access code and retry.");
     }
 
     function renderManagedGames() {
@@ -3157,25 +3234,25 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           remove.addEventListener("click", async () => {
             if (!confirm('Remove "' + game.title + '" from Arcade? You can restore it later.')) return;
             remove.disabled = true;
-            remove.textContent = "Saving…";
-            const previousDeleted = deletedGameIds.has(game.key);
-            const previousRemovedAt = deletedGameTimes[game.key];
-            const customIndex = game.custom ? customGames.findIndex(item => item.id === game.key) : -1;
-            const customCopy = customIndex >= 0 ? { ...customGames[customIndex] } : null;
-            let removedSnapshot = {};
-            try { removedSnapshot = JSON.parse(localStorage.getItem("spaceArcadesRemovedCustomGamesV1") || "{}"); } catch {}
-            deletedGameIds.add(game.key);
-            deletedGameTimes[game.key] = Date.now();
-            localStorage.setItem(DELETED_GAME_TIMES_KEY, JSON.stringify(deletedGameTimes));
+            remove.textContent = "Removing…";
             try {
-              if (customCopy) {
-                removedSnapshot[game.key] = customCopy;
-                customGames.splice(customIndex, 1);
-                localStorage.setItem("spaceArcadesRemovedCustomGamesV1", JSON.stringify(removedSnapshot));
-                if (!saveCustomGames()) throw new Error("Could not update the local game list.");
+              // The Worker performs a dedicated atomic remove operation. Do not mutate
+              // local state or rely on a delayed full-catalogue save for removals.
+              await removeGameFromSharedState(game.key);
+              const customIndex = customGames.findIndex(item => item.id === game.key);
+              if (customIndex >= 0) {
+                const [removedGame] = customGames.splice(customIndex, 1);
+                let backups = {};
+                try { backups = JSON.parse(localStorage.getItem("spaceArcadesRemovedCustomGamesV1") || "{}"); } catch {}
+                backups[game.key] = removedGame;
+                localStorage.setItem("spaceArcadesRemovedCustomGamesV1", JSON.stringify(backups));
+                clearTimeout(sharedSaveTimer);
+                localStorage.setItem(CUSTOM_GAMES_KEY, JSON.stringify(customGames));
               }
+              deletedGameIds.add(game.key);
+              deletedGameTimes[game.key] = Date.now();
               saveDeletedGames();
-              await persistGameManagementChanges();
+              localStorage.setItem(DELETED_GAME_TIMES_KEY, JSON.stringify(deletedGameTimes));
               const card = document.getElementById(existingCardId(game.key));
               if (card) card.remove();
               const customCard = document.getElementById("custom-card-" + game.key);
@@ -3184,17 +3261,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
               renderManagedGames();
               if (currentGameKey === game.key) closeGame();
             } catch (error) {
-              if (!previousDeleted) deletedGameIds.delete(game.key);
-              if (previousRemovedAt) deletedGameTimes[game.key] = previousRemovedAt;
-              else delete deletedGameTimes[game.key];
-              localStorage.setItem(DELETED_GAME_TIMES_KEY, JSON.stringify(deletedGameTimes));
-              saveDeletedGames();
-              if (customCopy && !customGames.some(item => item.id === game.key)) customGames.splice(Math.max(0, customIndex), 0, customCopy);
-              localStorage.setItem("spaceArcadesRemovedCustomGamesV1", JSON.stringify(removedSnapshot));
-              if (customCopy) saveCustomGames();
-              renderGameCatalog();
-              renderManagedGames();
-              alert("The game was not removed because the shared save failed: " + error.message + ". Please try again.");
+              alert("The game was NOT removed: " + error.message);
             } finally {
               remove.disabled = false;
               remove.textContent = "Remove";
