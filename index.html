@@ -2649,7 +2649,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
     });
 
     /* GAME CATALOGUE + ADMIN / OWNER ACCESS */
-    const SHARED_API_URL = "https://space-gules-three.vercel.app/api/state";
+    const SHARED_API_URL = "https://spacearcades-api.prithivsrinivasen.workers.dev/api/state";
     const SHARED_CODE_KEY = "spaceArcadesSharedWriteCodeV1";
     let sharedDataReady = false;
     let sharedSaveTimer = null;
@@ -3598,7 +3598,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       .finally(() => { loadSharedState(); });
 
     (function startSiteStats() {
-      const statsUrl = "https://space-gules-three.vercel.app/api/stats";
+      const statsUrl = "https://spacearcades-api.prithivsrinivasen.workers.dev/api/stats";
       const COUNTED_KEY = "spacearcades_view_counted";
       const PENDING_VIEW_KEY = "spacearcades_pending_view_id";
       const makeId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() :

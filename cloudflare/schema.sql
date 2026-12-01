@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS shared_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  state_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS site_stats (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  total_views INTEGER NOT NULL DEFAULT 314
+);
+INSERT INTO site_stats (id, total_views)
+VALUES (1, 314)
+ON CONFLICT(id) DO UPDATE SET total_views = MAX(total_views, 314);
+
+CREATE TABLE IF NOT EXISTS site_visitors (
+  visitor_id TEXT PRIMARY KEY,
+  last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS site_view_events (
+  view_id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

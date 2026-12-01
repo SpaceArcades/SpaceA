@@ -1,0 +1,8 @@
+name = "spacearcades-api"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spacearcades"
+database_id = "b07b8b56-a31a-4aa3-bc3f-fbf5f32bbae8"
