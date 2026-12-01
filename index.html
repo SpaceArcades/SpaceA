@@ -2975,12 +2975,17 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             const oldLink = sharedGameLinks[game.key];
             const oldThumb = savedGameThumbnails[game.key];
             const oldTitle = gameTitleOverrides[game.key];
+            const oldLocalCustomGames = localStorage.getItem(CUSTOM_GAMES_KEY);
             try {
+              // Cancel any delayed autosave so it cannot race this explicit edit save.
+              clearTimeout(sharedSaveTimer);
               if (customItem) {
                 customItem.title = newTitle.trim();
                 customItem.url = newUrl;
                 customItem.image = newImage.trim();
-                saveCustomGames();
+                if (!saveCustomGames()) throw new Error("The edited game could not be saved in this browser.");
+                // saveCustomGames queues an autosave; this edit performs its own confirmed save below.
+                clearTimeout(sharedSaveTimer);
               } else {
                 sharedGameLinks[game.key] = newUrl;
                 gameTitleOverrides[game.key] = newTitle.trim();
@@ -2989,17 +2994,26 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
               }
               await saveSharedStateNow();
               updateCardInPlace(game.key, newTitle.trim(), newImage.trim(), !!customItem);
+              applySavedGameThumbnails();
               applyGameTitleOverrides();
               renderManagedGames();
               refreshThumbnailSelector();
               if (currentGameKey === game.key) openGame(game.key);
-              alert("Game details updated and published.");
+              alert("Game details saved and published successfully.");
             } catch (error) {
-              if (customItem && oldGame) { Object.assign(customItem, oldGame); saveCustomGames(); }
+              clearTimeout(sharedSaveTimer);
+              if (customItem && oldGame) {
+                Object.assign(customItem, oldGame);
+                if (oldLocalCustomGames === null) localStorage.removeItem(CUSTOM_GAMES_KEY);
+                else localStorage.setItem(CUSTOM_GAMES_KEY, oldLocalCustomGames);
+              }
               if (oldLink === undefined) delete sharedGameLinks[game.key]; else sharedGameLinks[game.key] = oldLink;
               if (oldThumb === undefined) delete savedGameThumbnails[game.key]; else savedGameThumbnails[game.key] = oldThumb;
               if (oldTitle === undefined) delete gameTitleOverrides[game.key]; else gameTitleOverrides[game.key] = oldTitle;
-              alert("Could not save the game changes: " + error.message);
+              applySavedGameThumbnails();
+              applyGameTitleOverrides();
+              renderManagedGames();
+              alert("The edit was NOT saved. " + error.message + ". Please try again.");
             }
           });
           row.appendChild(editGame);
