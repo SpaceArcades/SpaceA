@@ -88,14 +88,44 @@ async function handleState(request, env, origin) {
   try {
     const body = await request.json();
     const { action, role, code, state } = body || {};
-    if (action !== "save") return json({ error: "Unknown action" }, 400, origin);
     const error = authError(role, code, env);
     if (error) return json({ error }, 403, origin);
+
+    const current = await readState(env);
+    if (action === "remove") {
+      const gameId = typeof body.gameId === "string" ? body.gameId : "";
+      if (!gameId || gameId.length > 200) return json({ error: "A valid game ID is required." }, 400, origin);
+      const games = Array.isArray(current.state.customGames) ? current.state.customGames : [];
+      const customGame = games.find(game => game && game.id === gameId);
+      if (role === "admin") {
+        const creator = String(body.adminCreator || "").trim().toLowerCase();
+        if (!customGame || !creator || String(customGame.creator || "").trim().toLowerCase() !== creator) {
+          return json({ error: "Admins can remove only games they added." }, 403, origin);
+        }
+      }
+      const next = {
+        ...current.state,
+        customGames: games.filter(game => !game || game.id !== gameId),
+        deletedGameIds: [...new Set([...(current.state.deletedGameIds || []), gameId])],
+        deletedGameTimes: { ...(current.state.deletedGameTimes || {}), [gameId]: Date.now() },
+        removedCustomGames: { ...(current.state.removedCustomGames || {}) }
+      };
+      if (customGame) next.removedCustomGames[gameId] = customGame;
+      const serialized = JSON.stringify(expireRestoreEntries(next));
+      const chunkSize = 80000;
+      const chunks = [];
+      for (let i = 0; i < serialized.length; i += chunkSize) chunks.push(serialized.slice(i, i + chunkSize));
+      const statements = [env.DB.prepare("DELETE FROM shared_state_chunks")];
+      for (let i = 0; i < chunks.length; i++) {
+        statements.push(env.DB.prepare("INSERT INTO shared_state_chunks (chunk_index, chunk_data) VALUES (?, ?)").bind(i, chunks[i]));
+      }
+      await env.DB.batch(statements);
+      return json({ ok: true, removedId: gameId }, 200, origin);
+    }
+    if (action !== "save") return json({ error: "Unknown action" }, 400, origin);
     if (!state || !Array.isArray(state.customGames) || !Array.isArray(state.deletedGameIds)) {
       return json({ error: "Invalid game data" }, 400, origin);
     }
-
-    const current = await readState(env);
     if (role === "admin") {
       const creator = String(body.adminCreator || "").trim().toLowerCase();
       const mine = game => !!creator && String((game && game.creator) || "").trim().toLowerCase() === creator;
