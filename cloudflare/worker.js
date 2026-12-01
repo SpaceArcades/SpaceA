@@ -49,6 +49,13 @@ function expireRestoreEntries(state) {
   return state;
 }
 async function readState(env) {
+  const chunks = await env.DB.prepare("SELECT chunk_data FROM shared_state_chunks ORDER BY chunk_index").all();
+  if (chunks.results && chunks.results.length) {
+    const raw = chunks.results.map(row => row.chunk_data).join("");
+    let state;
+    try { state = JSON.parse(raw); } catch { throw new Error("Imported shared state is invalid JSON"); }
+    return { initialized: true, state: expireRestoreEntries(state) };
+  }
   const row = await env.DB.prepare("SELECT state_json FROM shared_state WHERE id = 1").first();
   if (!row) return { initialized: false, state: EMPTY_STATE };
   let state;
@@ -133,8 +140,14 @@ async function handleState(request, env, origin) {
       gameTitles: state.gameTitles && typeof state.gameTitles === "object" ? state.gameTitles : {}
     });
     const serialized = JSON.stringify(clean);
-    if (serialized.length > 4_000_000) return json({ error: "Data is too large. Use smaller thumbnails." }, 413, origin);
-    await env.DB.prepare("INSERT INTO shared_state (id, state_json, updated_at) VALUES (1, ?, CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json, updated_at = CURRENT_TIMESTAMP").bind(serialized).run();
+    const chunkSize = 80000;
+    const chunks = [];
+    for (let i = 0; i < serialized.length; i += chunkSize) chunks.push(serialized.slice(i, i + chunkSize));
+    const statements = [env.DB.prepare("DELETE FROM shared_state_chunks")];
+    for (let i = 0; i < chunks.length; i++) {
+      statements.push(env.DB.prepare("INSERT INTO shared_state_chunks (chunk_index, chunk_data) VALUES (?, ?)").bind(i, chunks[i]));
+    }
+    await env.DB.batch(statements);
     return json({ ok: true }, 200, origin);
   } catch (error) {
     console.error("SpaceArcades D1 save error:", error);
