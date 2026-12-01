@@ -1828,7 +1828,8 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           </div>
           <form id="addGameForm">
             <label class="field-label" for="newGameTitle">Game name</label>
-            <input id="newGameTitle" type="text" maxlength="70" placeholder="e.g. My new game" required>
+            <input id="newGameTitle" type="text" maxlength="70" placeholder="e.g. My New Game" required>
+            <p class="sub" style="margin-top:6px">Every word must start with a capital letter. Example: “This Will Work”.</p>
             <label class="field-label" for="newGameUrl">Game link</label>
             <input id="newGameUrl" type="text" inputmode="url" placeholder="https://example.com/game" required>
             <label class="field-label" for="newGameCreator">Created by</label>
@@ -2915,6 +2916,15 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       if (count) count.textContent = document.querySelectorAll("#gamesCatalogView .games-catalog .game-card").length + " games";
     }
 
+    // Game titles must begin every space-separated word with an uppercase letter.
+    function hasCapitalizedWords(value) {
+      const words = String(value || "").trim().split(/\s+/u).filter(Boolean);
+      return words.length > 0 && words.every(word => {
+        const first = Array.from(word)[0];
+        return first && first !== first.toLocaleLowerCase() && first === first.toLocaleUpperCase();
+      });
+    }
+
     function renderManagedGames() {
       const list = document.getElementById("managedGamesList");
       if (!list) return;
@@ -2956,6 +2966,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             const newTitle = prompt("Game name:", game.title || "");
             if (newTitle === null) return;
             if (!newTitle.trim()) { alert("Game name cannot be empty."); return; }
+            if (!hasCapitalizedWords(newTitle.trim())) { alert("Every word in the game name must start with a capital letter. Example: This Will Work."); return; }
             const enteredUrl = prompt("Game link (URL):", game.url || "");
             if (enteredUrl === null) return;
             const newUrl = safeGameUrl(enteredUrl);
@@ -3527,6 +3538,11 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       const status = document.getElementById("adminGameStatus");
       if (!title || !url || !creator) {
         status.textContent = "Enter a game name, creator name, and a valid http/https link.";
+        return;
+      }
+      if (!hasCapitalizedWords(title)) {
+        status.textContent = "Game names must start every word with a capital letter. Example: This Will Work.";
+        document.getElementById("newGameTitle").focus();
         return;
       }
 
