@@ -1419,6 +1419,12 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
 .game-edit-mark { display:grid; place-items:center; flex:0 0 54px; width:54px; height:54px; border:1px solid rgba(139,200,255,.25); border-radius:17px; background:linear-gradient(145deg,rgba(49,120,190,.25),rgba(92,67,160,.25)); color:#b8dcff; font-size:1.6rem; }
 .game-edit-tip { display:flex; align-items:center; gap:10px; margin:0 0 20px; padding:12px 14px; border:1px solid rgba(139,200,255,.15); border-radius:12px; background:rgba(48,103,158,.09); color:var(--muted); font-size:.86rem; line-height:1.45; }
 .game-edit-tip span { color:#9bd1ff; font-size:1.1rem; }
+.arcade-search-wrap { position:relative; margin:0 0 16px; }
+.arcade-search { display:block; width:100%; box-sizing:border-box; padding:14px 145px 14px 17px; border:1px solid rgba(139,200,255,.25); border-radius:14px; outline:none; background:linear-gradient(110deg,rgba(18,31,55,.94),rgba(9,17,33,.9)); color:var(--text); font:inherit; font-size:.96rem; box-shadow:0 8px 26px rgba(0,0,0,.12); transition:border-color .18s,box-shadow .18s; }
+.arcade-search:focus { border-color:#8bc8ff; box-shadow:0 0 0 3px rgba(139,200,255,.13),0 8px 26px rgba(0,0,0,.12); }
+.arcade-search::placeholder { color:var(--muted); opacity:.85; }
+.arcade-search-hint { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:#9bd1ff; font-size:.7rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; pointer-events:none; }
+.edit-search-wrap { margin-top:18px; }
 .managed-games-list { display:flex; flex-direction:column; gap:9px; }
 .managed-games-list > h4 { margin:2px 0 5px; color:var(--muted); font-size:.78rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
 .managed-games-list .managed-game-row { display:flex; align-items:center; gap:13px; padding:12px; border:1px solid rgba(143,181,255,.13); border-radius:14px; background:linear-gradient(110deg,rgba(18,31,55,.8),rgba(9,17,33,.72)); transition:border-color .18s ease,transform .18s ease,background .18s ease; }
@@ -1669,6 +1675,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
 
           </div>
 
+          <div class="arcade-search-wrap"><input id="arcadeGameSearch" class="arcade-search" type="search" placeholder="Search games… try a title or a close spelling" autocomplete="off" aria-label="Search arcade games"><span class="arcade-search-hint">Smart search</span></div>
           <div class="games-catalog">
 
             <button class="game-card" type="button" id="slopeGameCard">
@@ -1918,6 +1925,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             <div class="game-edit-mark" aria-hidden="true">✦</div>
           </div>
           <div class="game-edit-tip"><span>✎</span> Select a game below to edit its details. Removed games can be restored until midnight.</div>
+          <div class="arcade-search-wrap edit-search-wrap"><input id="managedGameSearch" class="arcade-search" type="search" placeholder="Find a game to edit or remove…" autocomplete="off" aria-label="Search games to edit or remove"><span class="arcade-search-hint">Smart search</span></div>
           <div id="managedGamesList" class="managed-games-list"></div>
         </div>
       </section>
@@ -2998,6 +3006,14 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       if (count) count.textContent = catalog.querySelectorAll(".game-card").length + " games";
     }
 
+    function normalizeGameSearch(value) { return String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim(); }
+    function gameSearchDistance(a,b,limit) { if(Math.abs(a.length-b.length)>limit)return limit+1; let prev=Array.from({length:b.length+1},(_,i)=>i); for(let i=1;i<=a.length;i++){const cur=[i];let min=i;for(let j=1;j<=b.length;j++){cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));min=Math.min(min,cur[j]);}if(min>limit)return limit+1;prev=cur;}return prev[b.length]; }
+    function gameSearchScore(title,query) { const target=normalizeGameSearch(title), terms=normalizeGameSearch(query).split(/\\s+/).filter(Boolean); if(!terms.length)return 1; let score=0; for(const term of terms){if(target===term)score+=120;else if(target.startsWith(term))score+=100;else if(target.includes(term))score+=85;else{let best=0;for(const word of target.split(/\\s+/)){if(word.startsWith(term))best=Math.max(best,75-Math.max(0,word.length-term.length));else{const d=gameSearchDistance(term,word,term.length>6?2:1);if(d<=(term.length>6?2:1))best=Math.max(best,65-d*12-Math.abs(word.length-term.length));}}if(!best)return 0;score+=best;}}return score; }
+    function applyGameSearch(inputId,containerSelector,itemSelector,titleSelector) { const input=document.getElementById(inputId),container=document.querySelector(containerSelector);if(!input||!container)return;const query=input.value;const items=Array.from(container.querySelectorAll(itemSelector));items.forEach(item=>{const title=item.querySelector(titleSelector)?.textContent||"";item.dataset.searchScore=String(gameSearchScore(title,query));item.hidden=!!normalizeGameSearch(query)&&Number(item.dataset.searchScore)===0;});if(normalizeGameSearch(query))items.sort((a,b)=>Number(b.dataset.searchScore)-Number(a.dataset.searchScore)).forEach(item=>container.appendChild(item)); }
+    function applyAllGameSearches(){applyGameSearch("arcadeGameSearch","#gamesCatalogView .games-catalog",".game-card","h3");applyGameSearch("managedGameSearch","#managedGamesList",".managed-game-row",".managed-game-name");}
+    document.getElementById("arcadeGameSearch")?.addEventListener("input",applyAllGameSearches);
+    document.getElementById("managedGameSearch")?.addEventListener("input",applyAllGameSearches);
+
     function renderGameCatalog() {
       configuredGames.forEach(game => appendGameCard(game, game.id));
       appendGameCard(games.kapi, "kapi");
@@ -3010,6 +3026,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       });
       const count = document.querySelector("#gamesCatalogView .count");
       if (count) count.textContent = document.querySelectorAll("#gamesCatalogView .games-catalog .game-card").length + " games";
+      applyAllGameSearches();
     }
 
     // Every word containing letters must start with a capital letter.
@@ -3362,6 +3379,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           list.appendChild(row);
         });
       }
+      applyAllGameSearches();
     }
 
     const GAME_THUMBNAILS_KEY = "spaceArcadesGameThumbnailsV1";
