@@ -1249,16 +1249,21 @@
       transition:transform .2s, box-shadow .2s; }
     #adminButton:hover { transform:translateY(-3px); box-shadow:0 0 22px rgba(255,255,255,.38); }
     #keycodeOverlay { position:fixed; inset:0; z-index:3000; display:flex; justify-content:center; align-items:flex-start;
-      padding:8vh 18px 18px; background:rgba(0,0,0,.28); backdrop-filter:blur(13px); -webkit-backdrop-filter:blur(13px);
+      padding:8vh 18px 18px; background:rgba(3,8,20,.58); backdrop-filter:blur(13px); -webkit-backdrop-filter:blur(13px);
       opacity:0; visibility:hidden; pointer-events:none; transition:opacity .28s, visibility .28s; }
     #keycodeOverlay.open { opacity:1; visibility:visible; pointer-events:auto; }
-    #keycodeBox { width:min(360px,92vw); min-height:116px; padding:25px 22px 20px; background:#030303;
-      border:1.5px solid #fff; border-radius:14px; box-shadow:0 18px 55px rgba(0,0,0,.8),0 0 20px rgba(255,255,255,.12);
+    #keycodeBox { width:min(360px,92vw); min-height:116px; padding:25px 22px 20px; background:var(--panel);
+      color:var(--text); border:1.5px solid var(--accent); border-radius:16px;
+      box-shadow:var(--neon-glow),0 18px 55px rgba(0,0,0,.48); backdrop-filter:blur(18px);
       transform:translateY(-150%); transition:transform .62s cubic-bezier(.2,.85,.25,1.18); }
     #keycodeOverlay.open #keycodeBox { transform:translateY(0); }
-    #keycodeInput { display:block; width:100%; padding:13px 14px; color:#fff; background:#050505;
-      border:1px solid rgba(255,255,255,.8); border-radius:8px; text-align:center; letter-spacing:.32em; font-size:1.1rem; }
-    #keycodeInput:focus { outline:none; border-color:#fff; box-shadow:0 0 14px rgba(255,255,255,.22); }
+    #keycodeInput { display:block; width:100%; padding:13px 14px; color:var(--text); background:var(--panel-hover);
+      border:1px solid var(--panel-border); border-radius:10px; text-align:center; letter-spacing:.32em; font-size:1.1rem; }
+    #keycodeInput::placeholder { color:var(--muted); letter-spacing:.08em; }
+    #keycodeInput:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-glow); }
+    #keycodeBox h2, #keycodeBox p { color:var(--text); }
+    #adminButton { background:var(--panel); color:var(--text); border-color:var(--accent); box-shadow:var(--neon-glow); }
+    #adminButton:hover { border-color:var(--text); box-shadow:0 0 24px var(--accent-glow); }
     #keycodeStatus { min-height:20px; margin-top:12px; text-align:center; font-size:.82rem; font-weight:800; letter-spacing:.04em; }
     #keycodeStatus.error { color:#ff4545; text-shadow:0 0 10px rgba(255,40,40,.6); }
     #keycodeStatus.success { color:#35ef83; text-shadow:0 0 10px rgba(40,255,130,.6); }
@@ -1384,6 +1389,36 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
   .games-catalog {grid-template-columns:1fr}
   .tab {padding:9px 12px;font-size:.8rem}
   h1 {font-size:2.25rem}
+}
+
+ 
+/* Dedicated Edit Games management layout */
+.game-edit-panel { margin-top:18px; padding:clamp(18px,3vw,30px); overflow:hidden; }
+.game-edit-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:20px; }
+.game-edit-heading h3 { margin:5px 0 7px; font-size:clamp(1.5rem,3vw,2rem); letter-spacing:-.035em; }
+.game-edit-heading p { max-width:620px; margin:0; color:var(--muted); line-height:1.55; }
+.game-edit-eyebrow { color:#8bc8ff; font-size:.7rem; font-weight:900; letter-spacing:.16em; }
+.game-edit-mark { display:grid; place-items:center; flex:0 0 54px; width:54px; height:54px; border:1px solid rgba(139,200,255,.25); border-radius:17px; background:linear-gradient(145deg,rgba(49,120,190,.25),rgba(92,67,160,.25)); color:#b8dcff; font-size:1.6rem; }
+.game-edit-tip { display:flex; align-items:center; gap:10px; margin:0 0 20px; padding:12px 14px; border:1px solid rgba(139,200,255,.15); border-radius:12px; background:rgba(48,103,158,.09); color:var(--muted); font-size:.86rem; line-height:1.45; }
+.game-edit-tip span { color:#9bd1ff; font-size:1.1rem; }
+.managed-games-list { display:flex; flex-direction:column; gap:9px; }
+.managed-games-list > h4 { margin:2px 0 5px; color:var(--muted); font-size:.78rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+.managed-games-list .managed-game-row { display:flex; align-items:center; gap:13px; padding:12px; border:1px solid rgba(143,181,255,.13); border-radius:14px; background:linear-gradient(110deg,rgba(18,31,55,.8),rgba(9,17,33,.72)); transition:border-color .18s ease,transform .18s ease,background .18s ease; }
+.managed-games-list .managed-game-row:hover { border-color:rgba(139,200,255,.38); background:rgba(29,48,78,.82); transform:translateY(-1px); }
+.managed-games-list .managed-game-row img { flex:0 0 76px; width:76px; height:56px; border:1px solid rgba(255,255,255,.1); border-radius:9px; background:#0a1222; object-fit:cover; }
+.managed-games-list .managed-game-name { flex:1; min-width:0; color:var(--text); font-size:.96rem; font-weight:750; line-height:1.35; overflow-wrap:anywhere; }
+.managed-games-list .managed-game-row .primary-btn { padding:8px 13px; font-size:.82rem; white-space:nowrap; }
+.managed-games-list .managed-game-row .delete-game-btn { padding:8px 12px; border-radius:10px; background:rgba(160,38,53,.1); font-size:.82rem; }
+.managed-games-list .managed-game-row .delete-game-btn:hover { background:rgba(220,55,75,.2); }
+.managed-games-list .managed-game-owner { flex-basis:100%; margin:0 0 0 89px; }
+@media(max-width:600px) {
+ .game-edit-heading { align-items:flex-start; }
+ .game-edit-mark { flex-basis:44px; width:44px; height:44px; }
+ .managed-games-list .managed-game-row { display:grid; grid-template-columns:58px minmax(0,1fr) auto; gap:9px; }
+ .managed-games-list .managed-game-row img { width:58px; height:48px; }
+ .managed-games-list .managed-game-row .managed-game-name { font-size:.88rem; }
+ .managed-games-list .managed-game-row .primary-btn,.managed-games-list .managed-game-row .delete-game-btn { grid-row:2; }
+ .managed-games-list .managed-game-owner { grid-column:2 / -1; margin:0; }
 }
 
 </style>
@@ -1855,10 +1890,17 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           <button class="primary-btn" id="relinquishAccessBtn" type="button">Remove my access</button>
           <span class="status" id="relinquishStatus" role="status" aria-live="polite"></span>
         </div>
-        <div class="panel" id="gameEditPanel" style="margin-top:16px">
-          <h3>Edit games</h3>
-          <p>Choose a game below and use Edit game to change its name, link, or thumbnail. Admins can edit and remove only the games they added; co-owners and owners can edit and remove all games.</p>
-          <div id="managedGamesList" class="games-catalog"></div>
+        <div class="panel game-edit-panel" id="gameEditPanel">
+          <div class="game-edit-heading">
+            <div>
+              <span class="game-edit-eyebrow">ARCADE MANAGEMENT</span>
+              <h3>Edit Games</h3>
+              <p>Manage your arcade catalogue. Update titles, links and thumbnails, or remove games you no longer want.</p>
+            </div>
+            <div class="game-edit-mark" aria-hidden="true">✦</div>
+          </div>
+          <div class="game-edit-tip"><span>✎</span> Select a game below to edit its details. Removed games can be restored until midnight.</div>
+          <div id="managedGamesList" class="managed-games-list"></div>
         </div>
       </section>
 
@@ -2785,20 +2827,36 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
     async function saveSharedStateNow() {
       if (!sharedDataReady) throw new Error("Shared data is still loading. Please try again.");
       const role = accessMode;
+      if (!role) throw new Error("Your management access has expired. Please enter your access code again.");
       let code = sessionStorage.getItem(SHARED_CODE_KEY) || "";
-      if (role && !code) {
-        code = (prompt("Enter your access code to save changes:") || "").trim();
-        if (code) sessionStorage.setItem(SHARED_CODE_KEY, code);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!code) {
+          code = (prompt("Your access code is needed to save this change. Please enter it again:") || "").trim();
+          if (!code) throw new Error("Save cancelled — please enter your access code and try again.");
+          sessionStorage.setItem(SHARED_CODE_KEY, code);
+        }
+        let response;
+        try {
+          response = await fetch(SHARED_API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "save", role, code, adminCreator: role === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "", state: sharedSnapshot() })
+          });
+        } catch (error) {
+          throw new Error("Could not reach the shared game database. Check your connection and try again.");
+        }
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && result.ok) return true;
+        const authRejected = response.status === 401 || response.status === 403 || /invalid.*(code|key)|incorrect.*(code|key)|unauthori[sz]ed|forbidden|access code/i.test(String(result.error || ""));
+        if (authRejected && attempt === 0) {
+          sessionStorage.removeItem(SHARED_CODE_KEY);
+          code = "";
+          alert("That saved access code was rejected. Please enter your code again to confirm this change.");
+          continue;
+        }
+        throw new Error(result.error || ("Save failed (" + response.status + ")"));
       }
-      if (!role || !code) throw new Error("Please enter your access code again.");
-      const response = await fetch(SHARED_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "save", role, code, adminCreator: accessMode === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "", state: sharedSnapshot() })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok) throw new Error(result.error || ("Save failed (" + response.status + ")"));
-      return true;
+      throw new Error("Could not save this change. Please enter your access code again.");
     }
 
     function queueSharedSave() {
