@@ -9,7 +9,8 @@ const EMPTY_STATE = {
 };
 const RESTORE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const ALLOWED_ORIGINS = new Set([
-  "https://spacearcades.github.io"
+  "https://spacearcades.github.io",
+  "https://spacea.pages.dev"
 ]);
 
 function corsHeaders(origin) {
