@@ -1945,7 +1945,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       <label class="game-dialog-label" for="gameDialogImage">Thumbnail image URL</label>
       <input id="gameDialogImage" type="url" placeholder="Paste an image URL or drop an image below">
       <label class="game-dialog-label" for="gameDialogFile">Or upload a thumbnail</label>
-      <div id="gameDialogDrop" class="game-thumb-drop" tabindex="0"><input id="gameDialogFile" type="file" accept="image/*" hidden><span>Drop image here or <button type="button" id="gameDialogBrowse" class="game-dialog-browse">browse files</button></span><small>PNG, JPG, WEBP · image is resized automatically</small><img id="gameDialogPreview" alt="Thumbnail preview" hidden></div>
+      <div id="gameDialogDrop" class="game-thumb-drop" tabindex="0"><input id="gameDialogFile" type="file" accept="image/*" hidden><span>Drop image here or <button type="button" id="gameDialogBrowse" class="game-dialog-browse">browse files</button></span><small>PNG, JPG, WEBP · image is resized automatically</small><img id="gameDialogPreview" alt="Thumbnail preview" hidden></div><button type="button" id="gameDialogRemoveThumbnail" class="game-dialog-cancel">Remove current thumbnail</button>
       <p id="gameDialogStatus" class="game-dialog-status" role="status"></p>
       <div class="game-dialog-actions"><button type="button" class="game-dialog-cancel" id="gameDialogCancel">Cancel</button><button type="submit" class="primary-btn" id="gameDialogSave">Save changes</button></div>
     </form>
@@ -3052,6 +3052,8 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       const status = document.getElementById("gameDialogStatus");
       let uploadedImage = "";
       let uploadBusy = false;
+      let thumbnailRemoved = false;
+      const removeThumbnailButton = document.getElementById("gameDialogRemoveThumbnail");
       const saveButton = document.getElementById("gameDialogSave");
       name.value = game.title || "";
       url.value = game.url || "";
@@ -3070,6 +3072,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           form.removeEventListener("submit", submit);
           document.getElementById("gameDialogCancel").removeEventListener("click", cancel);
           document.getElementById("gameDialogBrowse").removeEventListener("click", browse);
+          removeThumbnailButton.removeEventListener("click", removeThumbnail);
           overlay.removeEventListener("click", outside);
           drop.removeEventListener("dragover", dragover);
           drop.removeEventListener("dragleave", dragleave);
@@ -3079,6 +3082,15 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           resolve(value);
         };
         const cancel = () => finish(null);
+        const removeThumbnail = () => {
+          thumbnailRemoved = true;
+          uploadedImage = "";
+          image.value = "";
+          file.value = "";
+          preview.removeAttribute("src");
+          preview.hidden = true;
+          status.textContent = "Old thumbnail removed. Now upload or choose the replacement thumbnail before saving.";
+        };
         const outside = event => { if (event.target === overlay) cancel(); };
         const browse = event => {
           if (event) { event.preventDefault(); event.stopPropagation(); }
@@ -3106,6 +3118,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             const optimized = await compressGameThumbnail(selected);
             if (!optimized || !String(optimized).startsWith("data:image/")) throw new Error("The image could not be converted. Try a PNG, JPG or WEBP file.");
             uploadedImage = optimized;
+            thumbnailRemoved = true;
             preview.src = uploadedImage;
             preview.hidden = false;
             image.value = "";
@@ -3127,6 +3140,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           const title = name.value.trim();
           const safeUrl = safeGameUrl(url.value);
           const imageValue = uploadedImage || image.value.trim();
+          if (thumbnailRemoved && !imageValue) { status.textContent = "Upload or choose the replacement thumbnail before saving."; return; }
           if (!title) { status.textContent = "Enter a game name."; name.focus(); return; }
           if (!hasCapitalizedWords(title)) { status.textContent = "Capitalize the first letter of every word, e.g. This Will Work."; name.focus(); return; }
           if (!safeUrl) { status.textContent = "Enter a valid http:// or https:// game link."; url.focus(); return; }
@@ -3136,6 +3150,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         form.addEventListener("submit", submit);
         document.getElementById("gameDialogCancel").addEventListener("click", cancel);
         document.getElementById("gameDialogBrowse").addEventListener("click", browse);
+        removeThumbnailButton.addEventListener("click", removeThumbnail);
         overlay.addEventListener("click", outside);
         drop.addEventListener("dragover", dragover);
         drop.addEventListener("dragleave", dragleave);
