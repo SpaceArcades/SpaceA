@@ -2690,24 +2690,33 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
 
     const DELETED_GAMES_KEY = "spaceArcadesDeletedGamesV1";
     const DELETED_GAME_TIMES_KEY = "spaceArcadesDeletedGameTimesV1";
-    const RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000;
     const deletedGameIds = new Set(JSON.parse(localStorage.getItem(DELETED_GAMES_KEY) || "[]"));
     let deletedGameTimes = {};
     try { deletedGameTimes = JSON.parse(localStorage.getItem(DELETED_GAME_TIMES_KEY) || "{}") || {}; } catch { deletedGameTimes = {}; }
+
+    // Removed games can be restored until midnight at the end of the removal day (local time).
+    function restoreExpiresAt(removedAt) {
+      if (!removedAt) return 0;
+      const removedDate = new Date(Number(removedAt));
+      return new Date(removedDate.getFullYear(), removedDate.getMonth(), removedDate.getDate() + 1).getTime();
+    }
+    function isRestoreAvailable(removedAt) {
+      return restoreExpiresAt(removedAt) > Date.now();
+    }
 
     function cleanupExpiredRestoreEntries() {
       const now = Date.now();
       let changed = false;
       for (const key of [...deletedGameIds]) {
         const removedAt = Number(deletedGameTimes[key] || 0);
-        if (!removedAt || now - removedAt >= RESTORE_WINDOW_MS) {
+        if (!removedAt || now >= restoreExpiresAt(removedAt)) {
           if (deletedGameTimes[key]) { delete deletedGameTimes[key]; changed = true; }
           if (removedCustomGames[key]) {
             delete removedCustomGames[key];
             changed = true;
           }
           // Keep the deleted-ID tombstone so built-in games stay hidden, but
-          // permanently discard the removed game's recoverable data after 24 hours.
+          // permanently discard the removed game's recoverable data at the next local midnight.
           if (savedGameThumbnails[key]) { delete savedGameThumbnails[key]; changed = true; }
           if (sharedGameLinks[key]) { delete sharedGameLinks[key]; changed = true; }
           if (gameTitleOverrides[key]) { delete gameTitleOverrides[key]; changed = true; }
@@ -2830,7 +2839,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         refreshThumbnailSelector();
         renderManagedGames();
         sharedDataReady = true;
-        if (hasGameManagementAccess() && sessionStorage.getItem(SHARED_CODE_KEY)) {
+        if (accessMode && sessionStorage.getItem(SHARED_CODE_KEY)) {
           try { await saveSharedStateNow(); } catch (saveError) { console.warn("Could not save restore-bin cleanup:", saveError); }
         }
       } catch (error) {
@@ -3083,7 +3092,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         list.appendChild(restoreHeading);
         const removed = [...deletedGameIds].filter(key => {
           const removedAt = Number(deletedGameTimes[key] || 0);
-          return removedAt > 0 && Date.now() - removedAt < RESTORE_WINDOW_MS;
+          return removedAt > 0 && isRestoreAvailable(removedAt);
         });
         if (!removed.length) {
           const empty = document.createElement("p");
