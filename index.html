@@ -1249,16 +1249,21 @@
       transition:transform .2s, box-shadow .2s; }
     #adminButton:hover { transform:translateY(-3px); box-shadow:0 0 22px rgba(255,255,255,.38); }
     #keycodeOverlay { position:fixed; inset:0; z-index:3000; display:flex; justify-content:center; align-items:flex-start;
-      padding:8vh 18px 18px; background:rgba(0,0,0,.28); backdrop-filter:blur(13px); -webkit-backdrop-filter:blur(13px);
+      padding:8vh 18px 18px; background:rgba(3,8,20,.58); backdrop-filter:blur(13px); -webkit-backdrop-filter:blur(13px);
       opacity:0; visibility:hidden; pointer-events:none; transition:opacity .28s, visibility .28s; }
     #keycodeOverlay.open { opacity:1; visibility:visible; pointer-events:auto; }
-    #keycodeBox { width:min(360px,92vw); min-height:116px; padding:25px 22px 20px; background:#030303;
-      border:1.5px solid #fff; border-radius:14px; box-shadow:0 18px 55px rgba(0,0,0,.8),0 0 20px rgba(255,255,255,.12);
+    #keycodeBox { width:min(360px,92vw); min-height:116px; padding:25px 22px 20px; background:var(--panel);
+      color:var(--text); border:1.5px solid var(--accent); border-radius:16px;
+      box-shadow:var(--neon-glow),0 18px 55px rgba(0,0,0,.48); backdrop-filter:blur(18px);
       transform:translateY(-150%); transition:transform .62s cubic-bezier(.2,.85,.25,1.18); }
     #keycodeOverlay.open #keycodeBox { transform:translateY(0); }
-    #keycodeInput { display:block; width:100%; padding:13px 14px; color:#fff; background:#050505;
-      border:1px solid rgba(255,255,255,.8); border-radius:8px; text-align:center; letter-spacing:.32em; font-size:1.1rem; }
-    #keycodeInput:focus { outline:none; border-color:#fff; box-shadow:0 0 14px rgba(255,255,255,.22); }
+    #keycodeInput { display:block; width:100%; padding:13px 14px; color:var(--text); background:var(--panel-hover);
+      border:1px solid var(--panel-border); border-radius:10px; text-align:center; letter-spacing:.32em; font-size:1.1rem; }
+    #keycodeInput::placeholder { color:var(--muted); letter-spacing:.08em; }
+    #keycodeInput:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-glow); }
+    #keycodeBox h2, #keycodeBox p { color:var(--text); }
+    #adminButton { background:var(--panel); color:var(--text); border-color:var(--accent); box-shadow:var(--neon-glow); }
+    #adminButton:hover { border-color:var(--text); box-shadow:0 0 24px var(--accent-glow); }
     #keycodeStatus { min-height:20px; margin-top:12px; text-align:center; font-size:.82rem; font-weight:800; letter-spacing:.04em; }
     #keycodeStatus.error { color:#ff4545; text-shadow:0 0 10px rgba(255,40,40,.6); }
     #keycodeStatus.success { color:#35ef83; text-shadow:0 0 10px rgba(40,255,130,.6); }
@@ -2822,20 +2827,35 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
     async function saveSharedStateNow() {
       if (!sharedDataReady) throw new Error("Shared data is still loading. Please try again.");
       const role = accessMode;
+      if (!role) throw new Error("Your management access has expired. Please enter your access code again.");
       let code = sessionStorage.getItem(SHARED_CODE_KEY) || "";
-      if (role && !code) {
-        code = (prompt("Enter your access code to save changes:") || "").trim();
-        if (code) sessionStorage.setItem(SHARED_CODE_KEY, code);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!code) {
+          code = (prompt("Your access code is needed to save this change. Please enter it again:") || "").trim();
+          if (!code) throw new Error("Save cancelled — please enter your access code and try again.");
+          sessionStorage.setItem(SHARED_CODE_KEY, code);
+        }
+        let response;
+        try {
+          response = await fetch(SHARED_API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "save", role, code, adminCreator: role === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "", state: sharedSnapshot() })
+          });
+        } catch (error) {
+          throw new Error("Could not reach the shared game database. Check your connection and try again.");
+        }
+        const result = await response.json().catch(() => ({}));
+        if (response.ok && result.ok) return true;
+        if ((response.status === 401 || response.status === 403) && attempt === 0) {
+          sessionStorage.removeItem(SHARED_CODE_KEY);
+          code = "";
+          alert("That saved access code was rejected. Please enter your code again to confirm this change.");
+          continue;
+        }
+        throw new Error(result.error || ("Save failed (" + response.status + ")"));
       }
-      if (!role || !code) throw new Error("Please enter your access code again.");
-      const response = await fetch(SHARED_API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "save", role, code, adminCreator: accessMode === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "", state: sharedSnapshot() })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok) throw new Error(result.error || ("Save failed (" + response.status + ")"));
-      return true;
+      throw new Error("Could not save this change. Please enter your access code again.");
     }
 
     function queueSharedSave() {
