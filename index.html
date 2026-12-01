@@ -3246,7 +3246,8 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
                 try { backups = JSON.parse(localStorage.getItem("spaceArcadesRemovedCustomGamesV1") || "{}"); } catch {}
                 backups[game.key] = removedGame;
                 localStorage.setItem("spaceArcadesRemovedCustomGamesV1", JSON.stringify(backups));
-                saveCustomGames();
+                clearTimeout(sharedSaveTimer);
+                localStorage.setItem(CUSTOM_GAMES_KEY, JSON.stringify(customGames));
               }
               deletedGameIds.add(game.key);
               deletedGameTimes[game.key] = Date.now();
