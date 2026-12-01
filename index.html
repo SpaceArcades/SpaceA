@@ -1829,6 +1829,14 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           <form id="addGameForm">
             <label class="field-label" for="newGameTitle">Game name</label>
             <input id="newGameTitle" type="text" maxlength="70" placeholder="e.g. My New Game" required>
+            <label class="field-label" for="addGameThumbnailFile">Game thumbnail (required)</label>
+            <div id="addGameThumbnailDropZone" class="thumbnail-drop-zone" tabindex="0" role="button" aria-label="Drop a thumbnail image here or click to choose a file">
+              <strong>Drop the game thumbnail here</strong>
+              <span id="addGameThumbnailHint">Or click to choose an image from your device</span>
+              <input id="addGameThumbnailFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" required>
+            </div>
+            <img id="addGameThumbnailPreview" class="hidden" alt="Selected game thumbnail preview" style="width:100%;max-height:180px;object-fit:contain;margin-top:10px;border-radius:10px">
+            <p class="sub" style="margin-top:6px">You must add a working image before publishing this game.</p>
             <p class="sub" style="margin-top:6px">Every word must start with a capital letter. Example: “This Will Work”.</p>
             <label class="field-label" for="newGameUrl">Game link</label>
             <input id="newGameUrl" type="text" inputmode="url" placeholder="https://example.com/game" required>
@@ -1840,24 +1848,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             </div>
           </form>
         </div>
-        <div class="panel" style="margin-top:16px">
-          <h3>Add a missing game thumbnail</h3>
-          <p>Choose a game with no thumbnail. Drop an image from your files or drag an actual image from Google Images. Games with thumbnails are excluded and cannot be replaced.</p>
-          <label class="field-label" for="thumbnailGameSelect">Game</label>
-          <select id="thumbnailGameSelect" style="width:100%;padding:10px;border-radius:8px;background:var(--panel);color:var(--text);border:1px solid var(--panel-border)"><option value="">Loading games…</option></select>
-          <label class="field-label" for="thumbnailFileInput" style="display:block;margin-top:12px">Thumbnail image</label>
-          <div id="thumbnailDropZone" class="thumbnail-drop-zone" tabindex="0" role="button" aria-label="Drop a thumbnail image here or click to choose a file">
-            <strong>Drop a thumbnail image here</strong>
-            <span>Drag an image from Google Images or your files, or click to browse</span>
-            <input id="thumbnailFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
-          </div>
-          <div class="translator-actions" style="margin-top:12px"><button class="primary-btn" id="saveGameThumbnailBtn" type="button">Save thumbnail</button><span class="status" id="thumbnailStatus" role="status" aria-live="polite"></span></div>
-          <div id="removeThumbnailControls" class="translator-actions hidden" style="margin-top:14px">
-            <label class="field-label" for="removeThumbnailGameSelect" style="margin:0">Remove a saved thumbnail</label>
-            <select id="removeThumbnailGameSelect" style="min-width:220px;padding:10px;border-radius:8px;background:var(--panel);color:var(--text);border:1px solid var(--panel-border)"><option value="">No saved thumbnails</option></select>
-            <button class="primary-btn" id="removeGameThumbnailBtn" type="button">Remove thumbnail</button>
-          </div>
-        </div>
+        
         <div class="panel" style="margin-top:16px">
           <h3>Access settings</h3>
           <p>Remove your current Admin, Co-Owner, or Owner access from this browser. You can enter a keycode again whenever you need access.</p>
@@ -2699,7 +2690,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
 
     const DELETED_GAMES_KEY = "spaceArcadesDeletedGamesV1";
     const DELETED_GAME_TIMES_KEY = "spaceArcadesDeletedGameTimesV1";
-    const RESTORE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+    const RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000;
     const deletedGameIds = new Set(JSON.parse(localStorage.getItem(DELETED_GAMES_KEY) || "[]"));
     let deletedGameTimes = {};
     try { deletedGameTimes = JSON.parse(localStorage.getItem(DELETED_GAME_TIMES_KEY) || "{}") || {}; } catch { deletedGameTimes = {}; }
@@ -2715,6 +2706,11 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             delete removedCustomGames[key];
             changed = true;
           }
+          // Keep the deleted-ID tombstone so built-in games stay hidden, but
+          // permanently discard the removed game's recoverable data after 24 hours.
+          if (savedGameThumbnails[key]) { delete savedGameThumbnails[key]; changed = true; }
+          if (sharedGameLinks[key]) { delete sharedGameLinks[key]; changed = true; }
+          if (gameTitleOverrides[key]) { delete gameTitleOverrides[key]; changed = true; }
         }
       }
       for (const key of Object.keys(deletedGameTimes)) {
@@ -2817,10 +2813,10 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         (Array.isArray(state.deletedGameIds) ? state.deletedGameIds : []).forEach(id => deletedGameIds.add(id));
         removedCustomGames = state.removedCustomGames && typeof state.removedCustomGames === "object" ? state.removedCustomGames : {};
         deletedGameTimes = state.deletedGameTimes && typeof state.deletedGameTimes === "object" ? state.deletedGameTimes : {};
-        cleanupExpiredRestoreEntries();
         savedGameThumbnails = state.thumbnails && typeof state.thumbnails === "object" ? state.thumbnails : {};
         sharedGameLinks = state.gameLinks && typeof state.gameLinks === "object" ? state.gameLinks : {};
         gameTitleOverrides = state.gameTitles && typeof state.gameTitles === "object" ? state.gameTitles : {};
+        cleanupExpiredRestoreEntries();
         localStorage.setItem(CUSTOM_GAMES_KEY, JSON.stringify(customGames));
         localStorage.setItem(DELETED_GAMES_KEY, JSON.stringify([...deletedGameIds]));
         localStorage.setItem(DELETED_GAME_TIMES_KEY, JSON.stringify(deletedGameTimes));
@@ -2979,12 +2975,17 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             const oldLink = sharedGameLinks[game.key];
             const oldThumb = savedGameThumbnails[game.key];
             const oldTitle = gameTitleOverrides[game.key];
+            const oldLocalCustomGames = localStorage.getItem(CUSTOM_GAMES_KEY);
             try {
+              // Cancel any delayed autosave so it cannot race this explicit edit save.
+              clearTimeout(sharedSaveTimer);
               if (customItem) {
                 customItem.title = newTitle.trim();
                 customItem.url = newUrl;
                 customItem.image = newImage.trim();
-                saveCustomGames();
+                if (!saveCustomGames()) throw new Error("The edited game could not be saved in this browser.");
+                // saveCustomGames queues an autosave; this edit performs its own confirmed save below.
+                clearTimeout(sharedSaveTimer);
               } else {
                 sharedGameLinks[game.key] = newUrl;
                 gameTitleOverrides[game.key] = newTitle.trim();
@@ -2993,17 +2994,26 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
               }
               await saveSharedStateNow();
               updateCardInPlace(game.key, newTitle.trim(), newImage.trim(), !!customItem);
+              applySavedGameThumbnails();
               applyGameTitleOverrides();
               renderManagedGames();
               refreshThumbnailSelector();
               if (currentGameKey === game.key) openGame(game.key);
-              alert("Game details updated and published.");
+              alert("Game details saved and published successfully.");
             } catch (error) {
-              if (customItem && oldGame) { Object.assign(customItem, oldGame); saveCustomGames(); }
+              clearTimeout(sharedSaveTimer);
+              if (customItem && oldGame) {
+                Object.assign(customItem, oldGame);
+                if (oldLocalCustomGames === null) localStorage.removeItem(CUSTOM_GAMES_KEY);
+                else localStorage.setItem(CUSTOM_GAMES_KEY, oldLocalCustomGames);
+              }
               if (oldLink === undefined) delete sharedGameLinks[game.key]; else sharedGameLinks[game.key] = oldLink;
               if (oldThumb === undefined) delete savedGameThumbnails[game.key]; else savedGameThumbnails[game.key] = oldThumb;
               if (oldTitle === undefined) delete gameTitleOverrides[game.key]; else gameTitleOverrides[game.key] = oldTitle;
-              alert("Could not save the game changes: " + error.message);
+              applySavedGameThumbnails();
+              applyGameTitleOverrides();
+              renderManagedGames();
+              alert("The edit was NOT saved. " + error.message + ". Please try again.");
             }
           });
           row.appendChild(editGame);
@@ -3287,110 +3297,6 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         refreshThumbnailSelector();
       }
     }
-    document.getElementById("saveGameThumbnailBtn").addEventListener("click", () => {
-      const file = document.getElementById("thumbnailFileInput").files[0];
-      saveMissingGameThumbnail(file);
-    });
-    document.getElementById("removeGameThumbnailBtn").addEventListener("click", async () => {
-      if (!hasGameManagementAccess()) return;
-      const key = document.getElementById("removeThumbnailGameSelect").value;
-      const status = document.getElementById("thumbnailStatus");
-      const game = allGameEntries().find(item => item.key === key);
-      if (!game || !savedGameThumbnails[key]) { status.textContent = "Select a saved thumbnail to remove."; return; }
-      if (!confirm("Remove the saved thumbnail for " + game.title + "?")) return;
-      const previous = savedGameThumbnails[key];
-      delete savedGameThumbnails[key];
-      try { localStorage.setItem(GAME_THUMBNAILS_KEY, JSON.stringify(savedGameThumbnails)); }
-      catch (error) { savedGameThumbnails[key] = previous; status.textContent = "Could not update local thumbnail data."; return; }
-      const card = findGameCard(key);
-      const image = card && card.querySelector('img[data-custom-thumbnail="true"]');
-      if (image) image.remove();
-      status.textContent = "Removing thumbnail from shared database…";
-      try {
-        await saveSharedStateNow();
-        status.textContent = "Thumbnail removed for " + game.title + " on both sites.";
-        refreshThumbnailSelector();
-      } catch (error) {
-        savedGameThumbnails[key] = previous;
-        localStorage.setItem(GAME_THUMBNAILS_KEY, JSON.stringify(savedGameThumbnails));
-        applySavedGameThumbnails();
-        status.textContent = "Could not remove shared thumbnail: " + error.message;
-        refreshThumbnailSelector();
-      }
-    });
-    const thumbnailDropZone = document.getElementById("thumbnailDropZone");
-    const thumbnailFileInput = document.getElementById("thumbnailFileInput");
-    thumbnailDropZone.addEventListener("dragover", event => {
-      event.preventDefault();
-      if (document.getElementById("thumbnailGameSelect").value) thumbnailDropZone.classList.add("drag-over");
-    });
-    thumbnailDropZone.addEventListener("dragleave", event => {
-      if (!thumbnailDropZone.contains(event.relatedTarget)) thumbnailDropZone.classList.remove("drag-over");
-    });
-    thumbnailDropZone.addEventListener("drop", event => {
-      event.preventDefault();
-      thumbnailDropZone.classList.remove("drag-over");
-      const status = document.getElementById("thumbnailStatus");
-      const game = allGameEntries().find(item => item.key === document.getElementById("thumbnailGameSelect").value);
-      if (!game) { status.textContent = "Select a game without a thumbnail first."; return; }
-      if (gameHasThumbnail(game)) { status.textContent = "This game already has a thumbnail. Existing thumbnails cannot be replaced."; refreshThumbnailSelector(); return; }
-
-      // Local image files are accepted directly.
-      const file = event.dataTransfer.files && event.dataTransfer.files[0];
-      if (file) {
-        if (!file.type || !file.type.startsWith("image/")) { status.textContent = "Only image files can be dropped here."; return; }
-        try { const transfer = new DataTransfer(); transfer.items.add(file); thumbnailFileInput.files = transfer.files; } catch {}
-        saveMissingGameThumbnail(file);
-        return;
-      }
-
-      // Google Images may provide an actual image URL in uri-list or plain text.
-      // A Google result-page URL is not accepted; the URL must load as an image.
-      const raw = event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain");
-      const imageUrl = (raw || "").split(/\r?\n/).map(value => value.trim()).find(value => value && !value.startsWith("#"));
-      if (!imageUrl) { status.textContent = "Drop an image from Google Images or an image file from your device."; return; }
-      let parsed;
-      try { parsed = new URL(imageUrl); } catch { status.textContent = "That drop is not a valid image URL. Drag the actual image, not its search result page."; return; }
-      if (!/^https?:$/.test(parsed.protocol)) { status.textContent = "Only web image URLs are accepted."; return; }
-      status.textContent = "Checking dropped image…";
-      const probe = new Image();
-      probe.onload = () => {
-        if (!probe.naturalWidth || !probe.naturalHeight) { status.textContent = "That link is not an image."; return; }
-        // Recheck before saving; never overwrite an existing thumbnail.
-        if (gameHasThumbnail(game)) { status.textContent = "This game already has a thumbnail. It was not changed."; refreshThumbnailSelector(); return; }
-        const previousThumbnail = savedGameThumbnails[game.key];
-        savedGameThumbnails[game.key] = parsed.href;
-        try { localStorage.setItem(GAME_THUMBNAILS_KEY, JSON.stringify(savedGameThumbnails)); }
-        catch { if (previousThumbnail === undefined) delete savedGameThumbnails[game.key]; else savedGameThumbnails[game.key] = previousThumbnail; status.textContent = "Not enough browser storage to save this image link."; return; }
-        applySavedGameThumbnails();
-        status.textContent = "Saving thumbnail link to shared database…";
-        saveSharedStateNow().then(() => {
-          status.textContent = "Thumbnail image link published for " + game.title + ".";
-          refreshThumbnailSelector();
-        }).catch(error => {
-          if (previousThumbnail === undefined) delete savedGameThumbnails[game.key]; else savedGameThumbnails[game.key] = previousThumbnail;
-          localStorage.setItem(GAME_THUMBNAILS_KEY, JSON.stringify(savedGameThumbnails));
-          const card = findGameCard(game.key);
-          const addedImage = card && card.querySelector('img[data-custom-thumbnail="true"]');
-          if (addedImage) addedImage.remove();
-          status.textContent = "Thumbnail saved only in this browser — shared save failed: " + error.message;
-          refreshThumbnailSelector();
-        });
-      };
-      probe.onerror = () => { status.textContent = "Could not load that image. Drag the actual image from Google Images, not the page or thumbnail link."; };
-      probe.src = parsed.href;
-    });
-    thumbnailDropZone.addEventListener("click", event => {
-      if (event.target !== thumbnailFileInput) thumbnailFileInput.click();
-    });
-    thumbnailDropZone.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); thumbnailFileInput.click(); }
-    });
-    thumbnailFileInput.addEventListener("change", () => {
-      const file = thumbnailFileInput.files[0];
-      if (file) document.getElementById("thumbnailStatus").textContent = "Selected: " + file.name + ". Click Save thumbnail.";
-    });
-
     function openAccessPanel(mode) {
       accessMode = mode;
       const fullAccess = mode === "owner" || mode === "coowner";
@@ -3520,6 +3426,34 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
     updateGameAddPauseUI();
     window.setInterval(updateGameAddPauseUI, 60000);
 
+    const addGameThumbnailFile = document.getElementById("addGameThumbnailFile");
+    const addGameThumbnailDropZone = document.getElementById("addGameThumbnailDropZone");
+    const addGameThumbnailPreview = document.getElementById("addGameThumbnailPreview");
+    function selectAddGameThumbnail(file) {
+      const status = document.getElementById("adminGameStatus");
+      if (!file) return;
+      if (!file.type || !file.type.startsWith("image/")) { status.textContent = "Please choose an image file for the thumbnail."; addGameThumbnailFile.value = ""; return; }
+      if (file.size > 1.5 * 1024 * 1024) { status.textContent = "Please choose an image smaller than 1.5 MB."; addGameThumbnailFile.value = ""; return; }
+      const previewUrl = URL.createObjectURL(file);
+      addGameThumbnailPreview.onload = () => URL.revokeObjectURL(previewUrl);
+      addGameThumbnailPreview.src = previewUrl;
+      addGameThumbnailPreview.classList.remove("hidden");
+      document.getElementById("addGameThumbnailHint").textContent = "Selected: " + file.name;
+      status.textContent = "Thumbnail selected. Complete the form to publish the game.";
+    }
+    addGameThumbnailFile.addEventListener("change", () => selectAddGameThumbnail(addGameThumbnailFile.files[0]));
+    addGameThumbnailDropZone.addEventListener("click", event => { if (event.target !== addGameThumbnailFile) addGameThumbnailFile.click(); });
+    addGameThumbnailDropZone.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); addGameThumbnailFile.click(); } });
+    addGameThumbnailDropZone.addEventListener("dragover", event => { event.preventDefault(); addGameThumbnailDropZone.classList.add("drag-over"); });
+    addGameThumbnailDropZone.addEventListener("dragleave", event => { if (!addGameThumbnailDropZone.contains(event.relatedTarget)) addGameThumbnailDropZone.classList.remove("drag-over"); });
+    addGameThumbnailDropZone.addEventListener("drop", event => {
+      event.preventDefault(); addGameThumbnailDropZone.classList.remove("drag-over");
+      const file = event.dataTransfer.files && event.dataTransfer.files[0];
+      if (!file) { document.getElementById("adminGameStatus").textContent = "Drop an actual image file here."; return; }
+      try { const transfer = new DataTransfer(); transfer.items.add(file); addGameThumbnailFile.files = transfer.files; } catch {}
+      selectAddGameThumbnail(file);
+    });
+
     document.getElementById("addGameForm").addEventListener("submit", async event => {
       event.preventDefault();
       if (Date.now() < GAME_ADD_PAUSE_UNTIL) {
@@ -3528,6 +3462,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       }
       const title = document.getElementById("newGameTitle").value.trim();
       const url = safeGameUrl(document.getElementById("newGameUrl").value);
+      const thumbnailFile = document.getElementById("addGameThumbnailFile").files[0];
       let creator = document.getElementById("newGameCreator").value.trim();
       // Admins always use one consistent creator name so ownership matching works.
       if (accessMode === "admin") {
@@ -3536,8 +3471,16 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         else if (creator) localStorage.setItem("spaceArcadesAdminCreatorV1", creator);
       }
       const status = document.getElementById("adminGameStatus");
-      if (!title || !url || !creator) {
-        status.textContent = "Enter a game name, creator name, and a valid http/https link.";
+      if (!title || !url || !creator || !thumbnailFile) {
+        status.textContent = "Add a game name, game link, creator name, and thumbnail image before publishing.";
+        return;
+      }
+      if (!thumbnailFile.type || !thumbnailFile.type.startsWith("image/")) {
+        status.textContent = "Please choose a valid image for the game thumbnail.";
+        return;
+      }
+      if (thumbnailFile.size > 1.5 * 1024 * 1024) {
+        status.textContent = "Please choose a thumbnail smaller than 1.5 MB.";
         return;
       }
       if (!hasCapitalizedWords(title)) {
@@ -3546,9 +3489,14 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         return;
       }
 
+      status.textContent = "Optimizing thumbnail image…";
+      let thumbnail;
+      try { thumbnail = await compressGameThumbnail(thumbnailFile); }
+      catch { status.textContent = "Could not process that thumbnail. Please choose another image."; return; }
+      if (!thumbnail) { status.textContent = "A thumbnail image is required before this game can be published."; return; }
+
       const id = "custom-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
-      // No thumbnail uploader or auto-generated thumbnail: add one later from the thumbnail panel.
-      customGames.push({ id, title, url, creator, image: "" });
+      customGames.push({ id, title, url, creator, image: thumbnail });
       if (!saveCustomGames()) {
         customGames.pop();
         status.textContent = "Could not save this game in this browser.";
@@ -3560,6 +3508,8 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       try {
         await saveSharedStateNow();
         document.getElementById("addGameForm").reset();
+        document.getElementById("addGameThumbnailPreview").classList.add("hidden");
+        document.getElementById("addGameThumbnailHint").textContent = "Or click to choose an image from your device";
         status.textContent = "Published! Everyone can now see this game.";
       } catch (error) {
         status.textContent = "Saved only in this browser — shared save failed: " + error.message;
