@@ -1945,7 +1945,7 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       <label class="game-dialog-label" for="gameDialogImage">Thumbnail image URL</label>
       <input id="gameDialogImage" type="url" placeholder="Paste an image URL or drop an image below">
       <label class="game-dialog-label" for="gameDialogFile">Or upload a thumbnail</label>
-      <div id="gameDialogDrop" class="game-thumb-drop" tabindex="0"><input id="gameDialogFile" type="file" accept="image/*" hidden><span>Drop image here or <button type="button" id="gameDialogBrowse" class="game-dialog-browse">browse files</button></span><small>PNG, JPG, WEBP · image is resized automatically</small><img id="gameDialogPreview" alt="Thumbnail preview" hidden></div>
+      <div id="gameDialogDrop" class="game-thumb-drop" tabindex="0"><input id="gameDialogFile" type="file" accept="image/*" hidden><span>Drop image here or <button type="button" id="gameDialogBrowse" class="game-dialog-browse">browse files</button></span><small>PNG, JPG, WEBP · image is resized automatically</small><img id="gameDialogPreview" alt="Thumbnail preview" hidden></div><button type="button" id="gameDialogRemoveThumbnail" class="game-dialog-cancel">Remove current thumbnail</button>
       <p id="gameDialogStatus" class="game-dialog-status" role="status"></p>
       <div class="game-dialog-actions"><button type="button" class="game-dialog-cancel" id="gameDialogCancel">Cancel</button><button type="submit" class="primary-btn" id="gameDialogSave">Save changes</button></div>
     </form>
@@ -3050,38 +3050,77 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       const drop = document.getElementById("gameDialogDrop");
       const preview = document.getElementById("gameDialogPreview");
       const status = document.getElementById("gameDialogStatus");
+      const browseButton = document.getElementById("gameDialogBrowse");
+      const removeThumbnailButton = document.getElementById("gameDialogRemoveThumbnail");
+      const saveButton = document.getElementById("gameDialogSave");
+
+      // Include the card's original image as well as shared/custom overrides.
+      const card = findGameCard(game.key);
+      const cardImage = card && card.querySelector("img.game-thumbnail");
+      const existingImage = game.image || savedGameThumbnails[game.key] ||
+        (cardImage && cardImage.getAttribute("src")) || "";
       let uploadedImage = "";
       let uploadBusy = false;
-      const saveButton = document.getElementById("gameDialogSave");
+      let thumbnailRemoved = false;
+
       name.value = game.title || "";
       url.value = game.url || "";
-      image.value = game.image && !String(game.image).startsWith("data:") ? game.image : (savedGameThumbnails[game.key] && !String(savedGameThumbnails[game.key]).startsWith("data:") ? savedGameThumbnails[game.key] : "");
-      const existingImage = game.image || savedGameThumbnails[game.key] || "";
+      image.value = existingImage && !String(existingImage).startsWith("data:") &&
+        !String(existingImage).startsWith("blob:") ? existingImage : "";
+      image.disabled = !!existingImage;
+      image.placeholder = existingImage
+        ? "Remove the current thumbnail first, then add its replacement"
+        : "Paste a thumbnail URL or upload an image";
       preview.hidden = !existingImage;
       if (existingImage) preview.src = existingImage;
+      removeThumbnailButton.hidden = !existingImage;
       status.textContent = "";
+      saveButton.disabled = false;
+      file.value = "";
+
       overlay.classList.add("open");
       overlay.setAttribute("aria-hidden", "false");
       name.focus();
+
       return new Promise(resolve => {
         const finish = value => {
           overlay.classList.remove("open");
           overlay.setAttribute("aria-hidden", "true");
           form.removeEventListener("submit", submit);
           document.getElementById("gameDialogCancel").removeEventListener("click", cancel);
-          document.getElementById("gameDialogBrowse").removeEventListener("click", browse);
+          browseButton.removeEventListener("click", browse);
+          removeThumbnailButton.removeEventListener("click", removeThumbnail);
           overlay.removeEventListener("click", outside);
           drop.removeEventListener("dragover", dragover);
           drop.removeEventListener("dragleave", dragleave);
           drop.removeEventListener("drop", dropped);
           drop.removeEventListener("click", openPicker);
           file.removeEventListener("change", fileChanged);
+          image.removeEventListener("input", imageChanged);
           resolve(value);
         };
+
         const cancel = () => finish(null);
         const outside = event => { if (event.target === overlay) cancel(); };
+        const removeThumbnail = () => {
+          if (!existingImage) return;
+          thumbnailRemoved = true;
+          uploadedImage = "";
+          image.value = "";
+          image.disabled = false;
+          image.placeholder = "Add the replacement thumbnail URL here";
+          file.value = "";
+          preview.removeAttribute("src");
+          preview.hidden = true;
+          removeThumbnailButton.hidden = true;
+          status.textContent = "Current thumbnail removed. Now upload or paste the replacement thumbnail.";
+        };
         const browse = event => {
           if (event) { event.preventDefault(); event.stopPropagation(); }
+          if (existingImage && !thumbnailRemoved) {
+            status.textContent = "Remove the current thumbnail before choosing its replacement.";
+            return;
+          }
           file.value = "";
           if (typeof file.showPicker === "function") {
             try { file.showPicker(); return; } catch {}
@@ -3093,23 +3132,44 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           if (event.target === preview) return;
           browse(event);
         };
-        const dragover = event => { event.preventDefault(); drop.classList.add("dragover"); };
-        const dragleave = event => { event.preventDefault(); drop.classList.remove("dragover"); };
+        const dragover = event => {
+          event.preventDefault();
+          if (!existingImage || thumbnailRemoved) drop.classList.add("dragover");
+        };
+        const dragleave = event => {
+          event.preventDefault();
+          drop.classList.remove("dragover");
+        };
         const acceptFile = async selected => {
           if (!selected) return;
-          if (!selected.type || !selected.type.startsWith("image/")) { status.textContent = "Choose a valid image file."; return; }
-          if (selected.size > 12 * 1024 * 1024) { status.textContent = "Image must be 12 MB or smaller."; return; }
+          if (existingImage && !thumbnailRemoved) {
+            status.textContent = "Remove the current thumbnail before adding a replacement.";
+            file.value = "";
+            return;
+          }
+          if (!selected.type || !selected.type.startsWith("image/")) {
+            status.textContent = "Choose a valid image file.";
+            file.value = "";
+            return;
+          }
+          if (selected.size > 12 * 1024 * 1024) {
+            status.textContent = "Image must be 12 MB or smaller.";
+            file.value = "";
+            return;
+          }
           uploadBusy = true;
           saveButton.disabled = true;
           status.textContent = "Preparing thumbnail…";
           try {
             const optimized = await compressGameThumbnail(selected);
-            if (!optimized || !String(optimized).startsWith("data:image/")) throw new Error("The image could not be converted. Try a PNG, JPG or WEBP file.");
+            if (!optimized || !String(optimized).startsWith("data:image/")) {
+              throw new Error("The image could not be converted. Try a PNG, JPG or WEBP file.");
+            }
             uploadedImage = optimized;
+            image.value = "";
             preview.src = uploadedImage;
             preview.hidden = false;
-            image.value = "";
-            status.textContent = "Thumbnail ready. Save changes to publish it.";
+            status.textContent = "Replacement thumbnail ready. Save changes to publish it.";
           } catch (error) {
             uploadedImage = "";
             status.textContent = error.message || "Could not read that image.";
@@ -3119,29 +3179,69 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             file.value = "";
           }
         };
-        const dropped = event => { event.preventDefault(); drop.classList.remove("dragover"); acceptFile(event.dataTransfer.files && event.dataTransfer.files[0]); };
+        const dropped = event => {
+          event.preventDefault();
+          drop.classList.remove("dragover");
+          acceptFile(event.dataTransfer.files && event.dataTransfer.files[0]);
+        };
         const fileChanged = () => acceptFile(file.files && file.files[0]);
+        const imageChanged = () => {
+          if (image.value.trim()) {
+            if (existingImage && !thumbnailRemoved) {
+              image.value = "";
+              status.textContent = "Remove the current thumbnail before adding its replacement.";
+              return;
+            }
+            uploadedImage = "";
+            preview.src = image.value.trim();
+            preview.hidden = false;
+            status.textContent = "Replacement thumbnail URL entered. Save changes to publish it.";
+          } else if (thumbnailRemoved) {
+            preview.removeAttribute("src");
+            preview.hidden = true;
+          }
+        };
         const submit = event => {
           event.preventDefault();
-          if (uploadBusy) { status.textContent = "Please wait for the thumbnail to finish preparing."; return; }
+          if (uploadBusy) {
+            status.textContent = "Please wait for the thumbnail to finish preparing.";
+            return;
+          }
           const title = name.value.trim();
           const safeUrl = safeGameUrl(url.value);
           const imageValue = uploadedImage || image.value.trim();
+          const thumbnailChanged = thumbnailRemoved || (!existingImage && !!imageValue);
+
           if (!title) { status.textContent = "Enter a game name."; name.focus(); return; }
-          if (!hasCapitalizedWords(title)) { status.textContent = "Capitalize the first letter of every word, e.g. This Will Work."; name.focus(); return; }
+          if (!hasCapitalizedWords(title)) {
+            status.textContent = "Capitalize the first letter of every word, e.g. This Will Work.";
+            name.focus();
+            return;
+          }
           if (!safeUrl) { status.textContent = "Enter a valid http:// or https:// game link."; url.focus(); return; }
-          if (imageValue && !String(imageValue).startsWith("data:") && !safeGameUrl(imageValue)) { status.textContent = "Enter a valid thumbnail URL or upload an image."; image.focus(); return; }
-          finish({ title, url: safeUrl, image: imageValue });
+          if (thumbnailRemoved && !imageValue) {
+            status.textContent = "Add the replacement thumbnail before saving.";
+            return;
+          }
+          if (imageValue && !String(imageValue).startsWith("data:") && !safeGameUrl(imageValue)) {
+            status.textContent = "Enter a valid thumbnail URL or upload an image.";
+            image.focus();
+            return;
+          }
+          finish({ title, url: safeUrl, image: imageValue, thumbnailChanged });
         };
+
         form.addEventListener("submit", submit);
         document.getElementById("gameDialogCancel").addEventListener("click", cancel);
-        document.getElementById("gameDialogBrowse").addEventListener("click", browse);
+        browseButton.addEventListener("click", browse);
+        removeThumbnailButton.addEventListener("click", removeThumbnail);
         overlay.addEventListener("click", outside);
         drop.addEventListener("dragover", dragover);
         drop.addEventListener("dragleave", dragleave);
         drop.addEventListener("drop", dropped);
         drop.addEventListener("click", openPicker);
         file.addEventListener("change", fileChanged);
+        image.addEventListener("input", imageChanged);
       });
     }
 
@@ -3239,30 +3339,34 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
             const newTitle = edited.title;
             const newUrl = edited.url;
             const newImage = edited.image;
+            const thumbnailChanged = !!edited.thumbnailChanged;
 
             const oldGame = customItem ? { ...customItem } : null;
             const oldLink = sharedGameLinks[game.key];
             const oldThumb = savedGameThumbnails[game.key];
             const oldTitle = gameTitleOverrides[game.key];
             const oldLocalCustomGames = localStorage.getItem(CUSTOM_GAMES_KEY);
+            const oldLocalThumbnails = localStorage.getItem(GAME_THUMBNAILS_KEY);
             try {
               // Cancel any delayed autosave so it cannot race this explicit edit save.
               clearTimeout(sharedSaveTimer);
               if (customItem) {
                 customItem.title = newTitle.trim();
                 customItem.url = newUrl;
-                customItem.image = newImage.trim();
+                if (thumbnailChanged) customItem.image = newImage;
                 if (!saveCustomGames()) throw new Error("The edited game could not be saved in this browser.");
-                // saveCustomGames queues an autosave; this edit performs its own confirmed save below.
                 clearTimeout(sharedSaveTimer);
               } else {
                 sharedGameLinks[game.key] = newUrl;
                 gameTitleOverrides[game.key] = newTitle.trim();
-                if (newImage.trim()) savedGameThumbnails[game.key] = newImage.trim();
-                else delete savedGameThumbnails[game.key];
+                if (thumbnailChanged) {
+                  if (newImage) savedGameThumbnails[game.key] = newImage;
+                  else delete savedGameThumbnails[game.key];
+                  localStorage.setItem(GAME_THUMBNAILS_KEY, JSON.stringify(savedGameThumbnails));
+                }
               }
               await saveSharedStateNow();
-              updateCardInPlace(game.key, newTitle.trim(), newImage.trim(), !!customItem);
+              updateCardInPlace(game.key, newTitle.trim(), thumbnailChanged ? newImage : null, !!customItem);
               applySavedGameThumbnails();
               applyGameTitleOverrides();
               renderManagedGames();
@@ -3271,17 +3375,18 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
               alert("Game details saved and published successfully.");
             } catch (error) {
               clearTimeout(sharedSaveTimer);
-              if (customItem && oldGame) {
-                Object.assign(customItem, oldGame);
-                if (oldLocalCustomGames === null) localStorage.removeItem(CUSTOM_GAMES_KEY);
-                else localStorage.setItem(CUSTOM_GAMES_KEY, oldLocalCustomGames);
-              }
+              if (customItem && oldGame) Object.assign(customItem, oldGame);
+              if (oldLocalCustomGames === null) localStorage.removeItem(CUSTOM_GAMES_KEY);
+              else localStorage.setItem(CUSTOM_GAMES_KEY, oldLocalCustomGames);
               if (oldLink === undefined) delete sharedGameLinks[game.key]; else sharedGameLinks[game.key] = oldLink;
               if (oldThumb === undefined) delete savedGameThumbnails[game.key]; else savedGameThumbnails[game.key] = oldThumb;
               if (oldTitle === undefined) delete gameTitleOverrides[game.key]; else gameTitleOverrides[game.key] = oldTitle;
+              if (oldLocalThumbnails === null) localStorage.removeItem(GAME_THUMBNAILS_KEY);
+              else localStorage.setItem(GAME_THUMBNAILS_KEY, oldLocalThumbnails);
               applySavedGameThumbnails();
               applyGameTitleOverrides();
               renderManagedGames();
+              refreshThumbnailSelector();
               alert("The edit was NOT saved. " + error.message + ". Please try again.");
             }
           });
