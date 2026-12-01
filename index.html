@@ -3012,12 +3012,14 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       if (count) count.textContent = document.querySelectorAll("#gamesCatalogView .games-catalog .game-card").length + " games";
     }
 
-    // Game titles must begin every space-separated word with an uppercase letter.
+    // Every word containing letters must start with a capital letter.
+    // Standalone number-only words (for example, "2" or "007") do not count.
     function hasCapitalizedWords(value) {
       const words = String(value || "").trim().split(/\s+/u).filter(Boolean);
-      return words.length > 0 && words.every(word => {
-        const first = Array.from(word)[0];
-        return first && first !== first.toLocaleLowerCase() && first === first.toLocaleUpperCase();
+      const wordsWithLetters = words.filter(word => /\p{L}/u.test(word));
+      return wordsWithLetters.length > 0 && wordsWithLetters.every(word => {
+        const firstLetter = Array.from(word).find(char => /\p{L}/u.test(char));
+        return firstLetter && firstLetter === firstLetter.toLocaleUpperCase() && firstLetter !== firstLetter.toLocaleLowerCase();
       });
     }
 
