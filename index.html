@@ -2847,7 +2847,8 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         }
         const result = await response.json().catch(() => ({}));
         if (response.ok && result.ok) return true;
-        if ((response.status === 401 || response.status === 403) && attempt === 0) {
+        const authRejected = response.status === 401 || response.status === 403 || /invalid.*(code|key)|incorrect.*(code|key)|unauthori[sz]ed|forbidden|access code/i.test(String(result.error || ""));
+        if (authRejected && attempt === 0) {
           sessionStorage.removeItem(SHARED_CODE_KEY);
           code = "";
           alert("That saved access code was rejected. Please enter your code again to confirm this change.");
