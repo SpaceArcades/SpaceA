@@ -3105,30 +3105,48 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       const role = accessMode;
       if (!role) throw new Error("Your management session expired. Enter your access code again.");
       let code = sessionStorage.getItem(SHARED_CODE_KEY) || "";
+      const send = async (action, state) => {
+        const payload = action === "remove"
+          ? { action, role, code, gameId, adminCreator: role === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "" }
+          : { action, role, code, adminCreator: role === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "", state };
+        const response = await fetch(SHARED_API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const result = await response.json().catch(() => ({}));
+        return { response, result };
+      };
       for (let attempt = 0; attempt < 2; attempt++) {
         if (!code) {
           code = (prompt("Enter your management access code to remove this game:") || "").trim();
           if (!code) throw new Error("Removal cancelled because no access code was entered.");
           sessionStorage.setItem(SHARED_CODE_KEY, code);
         }
-        let response;
-        try {
-          response = await fetch(SHARED_API_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "remove", role, code, gameId, adminCreator: role === "admin" ? (localStorage.getItem("spaceArcadesAdminCreatorV1") || "") : "" })
-          });
-        } catch { throw new Error("Could not reach the shared game database. Check your connection and retry."); }
-        const result = await response.json().catch(() => ({}));
-        if (response.ok && result.ok && result.removedId === gameId) return true;
-        const authRejected = response.status === 401 || response.status === 403 && /access code|does not match/i.test(String(result.error || ""));
+        let outcome;
+        try { outcome = await send("remove"); }
+        catch { throw new Error("Could not reach the shared game database. Check your connection and retry."); }
+        if (outcome.response.ok && outcome.result.ok && outcome.result.removedId === gameId) return true;
+
+        // Older deployed Workers do not recognise the dedicated remove action.
+        // Fall back to the existing save endpoint with a complete updated snapshot.
+        if (outcome.result.error === "Unknown action") {
+          const snapshot = sharedSnapshot();
+          const removedCustom = snapshot.customGames.find(game => game && game.id === gameId);
+          snapshot.customGames = snapshot.customGames.filter(game => !game || game.id !== gameId);
+          snapshot.deletedGameIds = [...new Set([...(snapshot.deletedGameIds || []), gameId])];
+          snapshot.deletedGameTimes = { ...(snapshot.deletedGameTimes || {}), [gameId]: Date.now() };
+          snapshot.removedCustomGames = { ...(snapshot.removedCustomGames || {}) };
+          if (removedCustom) snapshot.removedCustomGames[gameId] = removedCustom;
+          try { outcome = await send("save", snapshot); }
+          catch { throw new Error("Could not reach the shared game database. Check your connection and retry."); }
+          if (outcome.response.ok && outcome.result.ok) return true;
+        }
+
+        const authRejected = outcome.response.status === 401 || outcome.response.status === 403 && /access code|does not match/i.test(String(outcome.result.error || ""));
         if (authRejected && attempt === 0) {
           sessionStorage.removeItem(SHARED_CODE_KEY);
           code = "";
           alert("Your saved access code was rejected. Enter it again to retry the removal.");
           continue;
         }
-        throw new Error(result.error || ("Removal failed (HTTP " + response.status + ")."));
+        throw new Error(outcome.result.error || ("Removal failed (HTTP " + outcome.response.status + ")."));
       }
       throw new Error("Removal failed. Please enter your access code and retry.");
     }
