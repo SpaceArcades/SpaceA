@@ -3051,6 +3051,8 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
       const preview = document.getElementById("gameDialogPreview");
       const status = document.getElementById("gameDialogStatus");
       let uploadedImage = "";
+      let uploadBusy = false;
+      const saveButton = document.getElementById("gameDialogSave");
       name.value = game.title || "";
       url.value = game.url || "";
       image.value = game.image && !String(game.image).startsWith("data:") ? game.image : (savedGameThumbnails[game.key] && !String(savedGameThumbnails[game.key]).startsWith("data:") ? savedGameThumbnails[game.key] : "");
@@ -3078,26 +3080,50 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
         };
         const cancel = () => finish(null);
         const outside = event => { if (event.target === overlay) cancel(); };
-        const browse = () => file.click();
-        const openPicker = event => { if (event.target.id !== "gameDialogBrowse") file.click(); };
+        const browse = event => {
+          if (event) { event.preventDefault(); event.stopPropagation(); }
+          file.value = "";
+          if (typeof file.showPicker === "function") {
+            try { file.showPicker(); return; } catch {}
+          }
+          file.click();
+        };
+        const openPicker = event => {
+          if (event.target.closest("#gameDialogBrowse")) return;
+          if (event.target === preview) return;
+          browse(event);
+        };
         const dragover = event => { event.preventDefault(); drop.classList.add("dragover"); };
         const dragleave = event => { event.preventDefault(); drop.classList.remove("dragover"); };
         const acceptFile = async selected => {
-          if (!selected || !selected.type.startsWith("image/")) { status.textContent = "Choose a valid image file."; return; }
+          if (!selected) return;
+          if (!selected.type || !selected.type.startsWith("image/")) { status.textContent = "Choose a valid image file."; return; }
           if (selected.size > 12 * 1024 * 1024) { status.textContent = "Image must be 12 MB or smaller."; return; }
+          uploadBusy = true;
+          saveButton.disabled = true;
           status.textContent = "Preparing thumbnail…";
           try {
-            uploadedImage = await compressGameThumbnail(selected);
+            const optimized = await compressGameThumbnail(selected);
+            if (!optimized || !String(optimized).startsWith("data:image/")) throw new Error("The image could not be converted. Try a PNG, JPG or WEBP file.");
+            uploadedImage = optimized;
             preview.src = uploadedImage;
             preview.hidden = false;
             image.value = "";
-            status.textContent = "Thumbnail ready.";
-          } catch (error) { status.textContent = error.message || "Could not read that image."; }
+            status.textContent = "Thumbnail ready. Save changes to publish it.";
+          } catch (error) {
+            uploadedImage = "";
+            status.textContent = error.message || "Could not read that image.";
+          } finally {
+            uploadBusy = false;
+            saveButton.disabled = false;
+            file.value = "";
+          }
         };
         const dropped = event => { event.preventDefault(); drop.classList.remove("dragover"); acceptFile(event.dataTransfer.files && event.dataTransfer.files[0]); };
         const fileChanged = () => acceptFile(file.files && file.files[0]);
         const submit = event => {
           event.preventDefault();
+          if (uploadBusy) { status.textContent = "Please wait for the thumbnail to finish preparing."; return; }
           const title = name.value.trim();
           const safeUrl = safeGameUrl(url.value);
           const imageValue = uploadedImage || image.value.trim();
