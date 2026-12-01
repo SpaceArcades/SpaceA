@@ -1849,6 +1849,12 @@ input[type="text"]:focus,#newGameTitle:focus,#newGameUrl:focus {border-color:#78
           </form>
         </div>
         
+        <div class="panel" style="margin-top:16px">
+          <h3>Access settings</h3>
+          <p>Remove your current Admin, Co-Owner, or Owner access from this browser. You can enter a keycode again whenever you need access.</p>
+          <button class="primary-btn" id="relinquishAccessBtn" type="button">Remove my access</button>
+          <span class="status" id="relinquishStatus" role="status" aria-live="polite"></span>
+        </div>
         <div class="panel" id="gameEditPanel" style="margin-top:16px">
           <h3>Edit games</h3>
           <p>Choose a game below and use Edit game to change its name, link, or thumbnail. Admins can edit and remove only the games they added; co-owners and owners can edit and remove all games.</p>
